@@ -1,0 +1,566 @@
+{
+  "schema": 1,
+  "layoutVersion": "part1-layout-2",
+  "layoutTag": {
+    "key": "blackstart.part1.layout",
+    "value": "part1-layout-2"
+  },
+  "scope": "Only freshly generated missions using the matching map layout tag. Existing saved worlds retain original terrain.",
+  "coordinateSystem": {
+    "unit": "tile",
+    "x": "east/right",
+    "y": "north/up",
+    "bounds": "inclusive x0,y0,x1,y1"
+  },
+  "maps": {
+    "early-steamworks": {
+      "nameZh": "第二关 · 河湾工场",
+      "dimensions": [
+        224,
+        192
+      ],
+      "core": [
+        95,
+        45
+      ],
+      "factory": {
+        "bounds": [
+          72,
+          55,
+          112,
+          69
+        ],
+        "size": [
+          41,
+          15
+        ],
+        "bankPump": [
+          69,
+          64
+        ],
+        "bankToPadTiles": 3.0,
+        "nativeMachineSites": [
+          {
+            "block": "blackstart-feedwater-conditioner",
+            "size": 2,
+            "xy": [
+              76,
+              59
+            ]
+          },
+          {
+            "block": "blackstart-fuel-boiler",
+            "size": 3,
+            "xy": [
+              84,
+              59
+            ]
+          },
+          {
+            "block": "blackstart-steam-workshop",
+            "size": 3,
+            "xy": [
+              94,
+              59
+            ]
+          },
+          {
+            "block": "blackstart-starter-assembly-bench",
+            "size": 2,
+            "xy": [
+              104,
+              59
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "copper": {
+          "labelZh": "铜",
+          "nearestNativeDrill": [
+            105,
+            33
+          ],
+          "coreDistanceTiles": 15.620499351813308,
+          "nativeConveyorRouteSteps": 22,
+          "components": [
+            {
+              "tiles": 257,
+              "centroid": [
+                112.02334630350195,
+                28.44747081712062
+              ],
+              "bounds": [
+                103,
+                21,
+                121,
+                36
+              ]
+            },
+            {
+              "tiles": 553,
+              "centroid": [
+                177.19529837251355,
+                135.09041591320073
+              ],
+              "bounds": [
+                163,
+                124,
+                192,
+                147
+              ]
+            }
+          ]
+        },
+        "lead": {
+          "labelZh": "铅",
+          "nearestNativeDrill": [
+            125,
+            45
+          ],
+          "coreDistanceTiles": 30.0,
+          "nativeConveyorRouteSteps": 30,
+          "components": [
+            {
+              "tiles": 369,
+              "centroid": [
+                136.50948509485096,
+                47.233062330623305
+              ],
+              "bounds": [
+                125,
+                38,
+                148,
+                56
+              ]
+            }
+          ]
+        },
+        "coal": {
+          "labelZh": "煤",
+          "nearestNativeDrill": [
+            86,
+            75
+          ],
+          "coreDistanceTiles": 31.32091952673165,
+          "nativeConveyorRouteSteps": 39,
+          "components": [
+            {
+              "tiles": 335,
+              "centroid": [
+                84.75223880597015,
+                83.95522388059702
+              ],
+              "bounds": [
+                74,
+                75,
+                96,
+                93
+              ]
+            }
+          ]
+        },
+        "blackstart-iron-ore": {
+          "labelZh": "铁矿",
+          "nearestNativeDrill": [
+            142,
+            79
+          ],
+          "coreDistanceTiles": 58.008620049092706,
+          "nativeConveyorRouteSteps": 81,
+          "components": [
+            {
+              "tiles": 459,
+              "centroid": [
+                153.0566448801743,
+                84.13071895424837
+              ],
+              "bounds": [
+                141,
+                73,
+                165,
+                95
+              ]
+            }
+          ]
+        },
+        "blackstart-clay": {
+          "labelZh": "黏土",
+          "nearestNativeDrill": [
+            43,
+            45
+          ],
+          "coreDistanceTiles": 52.0,
+          "nativeConveyorRouteSteps": 52,
+          "components": [
+            {
+              "tiles": 264,
+              "centroid": [
+                35.36742424242424,
+                44.43181818181818
+              ],
+              "bounds": [
+                27,
+                35,
+                44,
+                54
+              ]
+            }
+          ]
+        },
+        "sand": {
+          "labelZh": "砂",
+          "nearestNativeDrill": [
+            153,
+            31
+          ],
+          "coreDistanceTiles": 59.665735560705194,
+          "nativeConveyorRouteSteps": 72,
+          "components": [
+            {
+              "tiles": 440,
+              "centroid": [
+                167.3,
+                29.693181818181817
+              ],
+              "bounds": [
+                153,
+                21,
+                182,
+                39
+              ]
+            }
+          ]
+        }
+      },
+      "groundSpawns": [
+        [
+          198,
+          161
+        ],
+        [
+          43,
+          171
+        ]
+      ],
+      "defensePassages": [],
+      "expansionFields": [],
+      "guidanceZh": [
+        "核心西北侧河湾岸边 (72–112,55–69) 是连续厂区；岸边 (69,64) 可布水泵。",
+        "北侧煤矿可从 (86,75) 开采，东侧铅矿从 (125,45) 开采；铜在核心东南侧。",
+        "敌人从西北、东北两条谷地接近。黏土在河西侧，南侧石质渡口可接回厂区。"
+      ]
+    },
+    "early-expansion": {
+      "nameZh": "第三关 · 扩产前线",
+      "dimensions": [
+        256,
+        224
+      ],
+      "core": [
+        95,
+        45
+      ],
+      "factory": {
+        "bounds": [
+          116,
+          42,
+          154,
+          54
+        ],
+        "size": [
+          39,
+          13
+        ],
+        "bankPump": [
+          158,
+          41
+        ],
+        "bankToPadTiles": 4.123105625617661,
+        "nativeMachineSites": [
+          {
+            "block": "blackstart-feedwater-conditioner",
+            "size": 2,
+            "xy": [
+              120,
+              46
+            ]
+          },
+          {
+            "block": "blackstart-fuel-boiler",
+            "size": 3,
+            "xy": [
+              128,
+              46
+            ]
+          },
+          {
+            "block": "blackstart-steam-workshop",
+            "size": 3,
+            "xy": [
+              138,
+              46
+            ]
+          },
+          {
+            "block": "blackstart-starter-assembly-bench",
+            "size": 2,
+            "xy": [
+              148,
+              46
+            ]
+          }
+        ]
+      },
+      "resources": {
+        "copper": {
+          "labelZh": "铜",
+          "nearestNativeDrill": [
+            79,
+            42
+          ],
+          "coreDistanceTiles": 16.278820596099706,
+          "nativeConveyorRouteSteps": 19,
+          "components": [
+            {
+              "tiles": 168,
+              "centroid": [
+                72.54761904761905,
+                41.767857142857146
+              ],
+              "bounds": [
+                65,
+                35,
+                80,
+                48
+              ]
+            },
+            {
+              "tiles": 833,
+              "centroid": [
+                43.57382953181273,
+                147.6794717887155
+              ],
+              "bounds": [
+                25,
+                134,
+                61,
+                161
+              ]
+            }
+          ]
+        },
+        "lead": {
+          "labelZh": "铅",
+          "nearestNativeDrill": [
+            105,
+            64
+          ],
+          "coreDistanceTiles": 21.470910553583888,
+          "nativeConveyorRouteSteps": 29,
+          "components": [
+            {
+              "tiles": 181,
+              "centroid": [
+                108.81767955801105,
+                69.95027624309392
+              ],
+              "bounds": [
+                101,
+                63,
+                116,
+                77
+              ]
+            },
+            {
+              "tiles": 943,
+              "centroid": [
+                210.6542948038176,
+                153.04665959703075
+              ],
+              "bounds": [
+                192,
+                138,
+                229,
+                168
+              ]
+            }
+          ]
+        },
+        "coal": {
+          "labelZh": "煤",
+          "nearestNativeDrill": [
+            61,
+            61
+          ],
+          "coreDistanceTiles": 37.57658845611187,
+          "nativeConveyorRouteSteps": 50,
+          "components": [
+            {
+              "tiles": 252,
+              "centroid": [
+                54.666666666666664,
+                65.84920634920636
+              ],
+              "bounds": [
+                46,
+                58,
+                64,
+                74
+              ]
+            },
+            {
+              "tiles": 813,
+              "centroid": [
+                77.65805658056581,
+                165.8659286592866
+              ],
+              "bounds": [
+                61,
+                151,
+                95,
+                180
+              ]
+            }
+          ]
+        },
+        "blackstart-iron-ore": {
+          "labelZh": "铁矿",
+          "nearestNativeDrill": [
+            131,
+            80
+          ],
+          "coreDistanceTiles": 50.20956084253277,
+          "nativeConveyorRouteSteps": 71,
+          "components": [
+            {
+              "tiles": 217,
+              "centroid": [
+                137.18433179723502,
+                84.49769585253456
+              ],
+              "bounds": [
+                129,
+                77,
+                146,
+                92
+              ]
+            },
+            {
+              "tiles": 1208,
+              "centroid": [
+                173.83857615894038,
+                172.55794701986756
+              ],
+              "bounds": [
+                155,
+                154,
+                194,
+                191
+              ]
+            }
+          ]
+        },
+        "blackstart-clay": {
+          "labelZh": "黏土",
+          "nearestNativeDrill": [
+            48,
+            46
+          ],
+          "coreDistanceTiles": 47.01063709417264,
+          "nativeConveyorRouteSteps": 48,
+          "components": [
+            {
+              "tiles": 222,
+              "centroid": [
+                40.44144144144144,
+                47.37837837837838
+              ],
+              "bounds": [
+                32,
+                40,
+                49,
+                55
+              ]
+            }
+          ]
+        },
+        "sand": {
+          "labelZh": "砂",
+          "nearestNativeDrill": [
+            134,
+            62
+          ],
+          "coreDistanceTiles": 42.5440947723653,
+          "nativeConveyorRouteSteps": 56,
+          "components": [
+            {
+              "tiles": 240,
+              "centroid": [
+                144.65833333333333,
+                63.891666666666666
+              ],
+              "bounds": [
+                134,
+                58,
+                155,
+                70
+              ]
+            }
+          ]
+        }
+      },
+      "groundSpawns": [
+        [
+          221,
+          200
+        ],
+        [
+          39,
+          203
+        ]
+      ],
+      "defensePassages": [
+        [
+          61,
+          75,
+          112,
+          15
+        ],
+        [
+          167,
+          184,
+          112,
+          18
+        ]
+      ],
+      "expansionFields": [
+        {
+          "item": "copper",
+          "southStartTiles": 168,
+          "northExpansionTiles": 833
+        },
+        {
+          "item": "lead",
+          "southStartTiles": 181,
+          "northExpansionTiles": 943
+        },
+        {
+          "item": "coal",
+          "southStartTiles": 252,
+          "northExpansionTiles": 813
+        },
+        {
+          "item": "blackstart-iron-ore",
+          "southStartTiles": 217,
+          "northExpansionTiles": 1208
+        }
+      ],
+      "guidanceZh": [
+        "先用核心周围的小矿开工，东侧 (116–154,42–54) 可扩出连续厂区；水泵可放 (158,41)。",
+        "北西大矿区以铜、煤为主，北东大矿区以铅、铁为主；矿区面积约为南侧对应小矿的 3.2–5.6 倍。",
+        "南北之间的山脊在 y=112 只有两个地面缺口：西侧 x=61–75、东侧 x=167–184；运输线路和防线需要共同安排。"
+      ]
+    }
+  }
+}

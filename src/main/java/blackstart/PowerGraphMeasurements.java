@@ -53,7 +53,7 @@ public final class PowerGraphMeasurements {
                     if(validMagnitude(rating))base+=rating;else unknown=true;
                 }
             }else if(output>0){
-                if((b.block instanceof PowerGenerator || b.block instanceof PowerSource) && b.block.minfo.mod==null)
+                if((b.block instanceof PowerGenerator || b.block instanceof PowerSource) && (b.block.minfo.mod==null || b instanceof blackstart.electric.SteamDynamo.DynamoBuild))
                     legacy+=output;
                 else unknown=true;
             }
@@ -89,7 +89,7 @@ public final class PowerGraphMeasurements {
                 storage+=output;
                 if(battery.referenceReady())base+=((ControlledStorage)b.block).dischargeLimit;
             }else if(output>0){
-                if((b.block instanceof PowerGenerator || b.block instanceof PowerSource) && b.block.minfo.mod==null)
+                if((b.block instanceof PowerGenerator || b.block instanceof PowerSource) && (b.block.minfo.mod==null || b instanceof blackstart.electric.SteamDynamo.DynamoBuild))
                     legacy+=output;
                 else unknown=true;
             }

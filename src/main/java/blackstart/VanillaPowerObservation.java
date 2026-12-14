@@ -18,8 +18,8 @@ final class VanillaPowerObservation {
         if(b==null || b.block==null) return Kind.NETWORK;
         ConsumePower consumer=b.block.consPower;
         // Buffered status is stored charge, even though batteries also advertise outputsPower.
-        return consumer!=null && consumer.buffered ? Kind.BUFFERED
-            : b.block instanceof PowerGenerator ? Kind.GENERATOR
+        return b instanceof ControlledStorage.ControlledStorageBuild || consumer!=null && consumer.buffered ? Kind.BUFFERED
+            : b.block instanceof PowerGenerator || b instanceof ControlledGenerator.ControlledGeneratorBuild ? Kind.GENERATOR
             : b.block.outputsPower ? Kind.UNKNOWN_SOURCE
             : consumer!=null && b.block.consumesPower ? Kind.LOAD : Kind.NETWORK;
     }
@@ -32,6 +32,12 @@ final class VanillaPowerObservation {
         Kind kind=kind(b);
         if(b.power!=null){
             if(kind==Kind.BUFFERED){
+                if(b instanceof ControlledStorage.ControlledStorageBuild storage){
+                    capacity=nonnegative((float)((ControlledStorage)b.block).capacity);
+                    stored=nonnegative((float)storage.storedEnergy());
+                    charge=capacity>0?fraction(stored/capacity):Float.NaN;
+                    return new Snapshot(kind,output,rated,demand,delivered,charge,stored,capacity);
+                }
                 capacity=nonnegative(consumer.capacity);
                 if(!(capacity>0f)) capacity=Float.NaN;
                 charge=fraction(b.power.status);
@@ -41,11 +47,18 @@ final class VanillaPowerObservation {
                     // Match PowerGraph production's timeScale, independently of frame delta.
                     output=perSecond(b.getPowerProduction(),b.timeScale());
                     // This is the block's base rating, not available capacity or an export budget.
-                    rated=perSecond(((PowerGenerator)b.block).powerProduction,1f);
+                    rated=b.block instanceof ControlledGenerator generator?nonnegative((float)generator.ratedPower)
+                        :perSecond(((PowerGenerator)b.block).powerProduction,1f);
+                    if(NativeGeneratorRetrofit.adapted(b)){
+                        var sample=PowerReadoutSnapshot.read(b);output=(float)sample.gross();rated=(float)sample.rated();
+                    }
                 }
                 if(consumer!=null && b.block.consumesPower){
                     demand=b.shouldConsumePower ? perSecond(consumer.requestedPower(b),b.timeScale()) : 0f;
                     delivered=demand==0f ? 0f : nonnegative(demand*fraction(b.power.status));
+                    if(kind==Kind.GENERATOR&&NativeGeneratorRetrofit.adapted(b)){
+                        var sample=PowerReadoutSnapshot.read(b);demand=(float)sample.selfDemand();delivered=(float)sample.selfDelivered();
+                    }
                 }
             }
         }

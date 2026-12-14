@@ -31,6 +31,7 @@ public class BlackstartBlocks {
         ));
         gatewayNode.health = 80;
         gatewayNode.size = 1;
+        gatewayNode.managedLinkRange = 24f;
         // connectedPower=false 只拦入边的**目标侧**节点型连线(手动/节点放置);网关自身出边与机器类自动入边**不受管**,
         // 要全封自动边需配 autolink=false。详见 docs/引擎接触面清单.md §2 与 docs/S1-机制定稿-20261005.md
         gatewayNode.connectedPower = false;
@@ -85,9 +86,9 @@ public class BlackstartBlocks {
         trainingLoad.requirements(Category.power,ItemStack.with(Items.copper,20,Items.lead,20));
         trainingLoad.buildVisibility=mindustry.world.meta.BuildVisibility.sandboxOnly;trainingLoad.health=120;
         // Append after ALL legacy content so old IDs and saves retain their layout.
-        highVoltageNode=transmission("high-voltage-node",150f,60f,.5f,2,320,
+        highVoltageNode=transmission("high-voltage-node",800f,60f,.5f,2,320,
             ItemStack.with(Items.copper,100,Items.lead,80,Items.silicon,60,Items.titanium,40));
-        ultraVoltageNode=transmission("ultra-voltage-node",600f,120f,.26666667f,3,800,
+        ultraVoltageNode=transmission("ultra-voltage-node",2400f,120f,.26666667f,3,800,
             ItemStack.with(Items.copper,250,Items.lead,200,Items.silicon,180,Items.titanium,120,Items.surgeAlloy,60));
     }
 

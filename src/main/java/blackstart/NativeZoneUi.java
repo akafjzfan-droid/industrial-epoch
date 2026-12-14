@@ -48,7 +48,7 @@ public final class NativeZoneUi {
         Table body=new Table();body.defaults().pad(6f).growX().minWidth(0);
         var pane=dialog.cont.pane(body);
         body.label(()->node.block.localizedName+" "+coordinates(node.pos())).wrap().left().row();
-        body.label(()->text(NativeNodeZones.canManage(node)?"host":"readonly")).wrap().left().row();
+        body.label(()->text(!NativeNodeZones.available()?"unavailable":NativeNodeZones.canManage(node)?"host":"readonly")).wrap().left().row();
         Table help=new Table();help.defaults().growX();
         help.add(text("scope")).wrap().left().row();help.add(text("blueprint")).wrap().left().row();
         arc.scene.ui.layout.Collapser explanation=new arc.scene.ui.layout.Collapser(help,true);
@@ -70,7 +70,7 @@ public final class NativeZoneUi {
                     if(!NativeNodeZones.setTier(node,selected))notice("failed");
                 }).growX().minWidth(0).wrapLabel(true).minHeight(44f).pad(2f).get();
                 button.update(()->{
-                    button.setChecked(NativeNodeZones.tier(node)==selected);
+                    button.setChecked(NativeNodeZones.available() && NativeNodeZones.tier(node)==selected);
                     button.setDisabled(!NativeNodeZones.canManage(node));
                 });
                 if(i%2==1)tiers.row();

@@ -31,6 +31,12 @@ public class ControlledGenerator extends PowerBlock {
         });
     }
     public class ControlledGeneratorBuild extends Building {
+        /** Same phase source as the existing machine UI; this is motion, not power telemetry. */
+        public boolean visualRunning(){
+            int phase=mindustry.Vars.net!=null&&mindustry.Vars.net.client()?remotePhase:model.phase().ordinal();
+            return enabled&&model.requested()&&(phase==MachineModel.Phase.STARTING.ordinal()||phase==MachineModel.Phase.RUNNING.ordinal());
+        }
+        @Override public void draw(){super.draw();blackstart.industry.IndustrialVisuals.draw(this);}
         @Override public void created(){super.created();BlackstartDynamics.register(this);}
         @Override public void onRemoved(){BlackstartDynamics.unregister(this);super.onRemoved();}
         private final MachineModel model=new MachineModel(ratedPower,auxiliaryPower,startupSeconds,minimumPower,rampPerSecond,responseSeconds);
@@ -89,11 +95,11 @@ public class ControlledGenerator extends PowerBlock {
             table.label(()->String.format(Locale.ROOT,BlackstartText.get("blackstart.machine.output","Output %.0f / %.0f"),output,ratedPower)).colspan(2).row();
             table.button(BlackstartText.get("blackstart.machine.start","Start"),()->configure(true)).size(120,40);
             table.button(BlackstartText.get("blackstart.machine.stop","Stop"),()->configure(false)).size(120,40);
-            table.row();table.label(()->dispatchPermille<0?BlackstartText.get("blackstart.machine.dispatch.auto","Initial-load dispatch"):
+            table.row();table.label(()->dispatchPermille<0?BlackstartText.get("blackstart.machine.dispatch.auto","Automatic load sharing"):
                 String.format(Locale.ROOT,BlackstartText.get("blackstart.machine.dispatch","Dispatch %.0f power/s"),ratedPower*dispatchPermille/1000d)).colspan(2).row();
             table.button(BlackstartText.get("blackstart.machine.dispatch.down","Lower 10%"),()->configure(Math.max(0,dispatchPermille-100))).size(120,40);
             table.button(BlackstartText.get("blackstart.machine.dispatch.up","Raise 10%"),()->configure(Math.min(1000,Math.max(0,dispatchPermille)+100))).size(120,40);
-            table.row();table.add(BlackstartText.get("blackstart.machine.dispatch.help","Primary droop leaves a steady frequency offset. Adjust dispatch or load before synchronizing; changes still obey ramp and response limits.")).wrap().width(260).colspan(2);
+            table.row();table.add(BlackstartText.get("blackstart.machine.dispatch.help","Automatic units share remaining load by online rating. Manual targets retain primary-droop offsets; startup and ramp limits still apply.")).wrap().width(260).colspan(2);
         }
     }
 }

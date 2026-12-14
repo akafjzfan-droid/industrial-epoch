@@ -1,0 +1,13 @@
+[
+  {"path":"maps/e1-alkali-yard.msav","old":"E1 氯碱试验场 / Chloralkali Yard","new":"盐矿工区 / Saltworks"},
+  {"path":"maps/e1-aluminium-yard.msav","old":"E1 铝工业试验场 / Aluminium Yard","new":"铝工业区 / Aluminium Works"},
+  {"path":"maps/e1-industrial-yard.msav","old":"E1 工业试验场 / Industrial Yard","new":"蒸汽工业区 / Steamworks Yard"},
+  {"path":"maps/e1-materials-yard.msav","old":"E1 建材试验场 / Construction Materials Yard","new":"建材矿区 / Quarry District"},
+  {"path":"maps/e1-stage-easy.msav","old":"E1 工业试验场 · 轻松 / easy","new":"工业区 · 轻松 / Industrial District · Easy"},
+  {"path":"maps/e1-stage-engineering.msav","old":"E1 工业试验场 · 工程 / engineering","new":"工业区 · 工程 / Industrial District · Engineering"},
+  {"path":"maps/e1-stage-realistic.msav","old":"E1 工业试验场 · 拟真 / realistic","new":"工业区 · 拟真 / Industrial District · Realistic"},
+  {"path":"maps/e1-stage-standard.msav","old":"E1 工业试验场 · 标准 / standard","new":"工业区 · 标准 / Industrial District · Standard"},
+  {"path":"maps/part1/early-expansion.msav","old":"Industrial Epoch / early-expansion","new":"扩产前线 / Expansion Frontier"},
+  {"path":"maps/part1/early-steamworks.msav","old":"Industrial Epoch / early-steamworks","new":"蒸汽工场 / Steam Works"},
+  {"path":"maps/industry-foundry.msav","old":"工业001 / Foundry","new":"铸造厂 / Foundry","runtimeOnly":true}
+]

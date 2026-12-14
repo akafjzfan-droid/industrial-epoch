@@ -1,0 +1,58 @@
+{
+  "revision": 1,
+  "scope": "Read-only reference assay, energy in kJ. Only ordinary water is admitted by the accumulator. Raw game fuel LU carry no physical charge entitlement.",
+  "interface": "E1ThermalFuel.referenceKJ(liquidKind, batchKg, completeMassPpm)",
+  "referenceState": "Standard-state lower heat of combustion at 298.15 K. Product water is vapor. Units kJ/kg; mass fractions. Ideal linear blend neglects heat of mixing. No volumetric conversion.",
+  "gaseousPure": {
+    "H2": 119960.513523,
+    "CH4": 50010.409849,
+    "CO": 10102.784353,
+    "N2": 0,
+    "CO2": 0
+  },
+  "liquidPure": {
+    "n-octane(l)": 44421.611069,
+    "n-hexadecane(l)": 43944.750337
+  },
+  "qualification": {
+    "hydrogen": "1,000,000 mass ppm H2 and independently known kg",
+    "purifiedFuelGas": "complete composition of supported gas components and independently known kg",
+    "lightOil": "complete composition of supported liquid reference components and independently known kg",
+    "heavyOil": "same support as lightOil; no correspondence assumed between a crude fraction name and a pure component",
+    "unsupported": "no extrapolation, no assumed purity, no assumed kg/LU, no award of kJ as GE"
+  },
+  "reference": [
+    {
+      "component": "H2",
+      "url": "https://webbook.nist.gov/cgi/cbook.cgi?ID=C1333740&Mask=1"
+    },
+    {
+      "component": "CH4",
+      "url": "https://webbook.nist.gov/cgi/cbook.cgi?ID=C74828&Mask=1"
+    },
+    {
+      "component": "CO",
+      "url": "https://webbook.nist.gov/cgi/cbook.cgi?ID=C630080&Mask=1"
+    },
+    {
+      "component": "CO2",
+      "url": "https://webbook.nist.gov/cgi/cbook.cgi?ID=C124389&Mask=1"
+    },
+    {
+      "component": "H2O(g)",
+      "url": "https://webbook.nist.gov/cgi/cbook.cgi?ID=C7732185&Mask=1"
+    },
+    {
+      "component": "n-octane(l)",
+      "url": "https://webbook.nist.gov/cgi/cbook.cgi?ID=C111659&Mask=2"
+    },
+    {
+      "component": "n-hexadecane(l)",
+      "url": "https://webbook.nist.gov/cgi/cbook.cgi?ID=C544763&Mask=2"
+    }
+  ],
+  "fuelClassBackground": [
+    "https://www.eia.gov/totalenergy/conversion/factors/",
+    "https://store.astm.org/d4809-25.html"
+  ]
+}

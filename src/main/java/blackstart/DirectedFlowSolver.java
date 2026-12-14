@@ -6,6 +6,7 @@ import java.util.Arrays;
  * A transit graph must first have its own deficit covered; imports are never a new source.
  * Arrays/routes are reused and the work is bounded. This is dispatch, not AC voltage/power flow. */
 final class DirectedFlowSolver {
+    private java.util.function.BiPredicate<Integer,Integer> routeAllowed;
     private static final double EPS=1e-8;
     private int nodes,edges,sourceCount,sinkCount,pathLength;
     private double pathFactor;
@@ -16,6 +17,7 @@ final class DirectedFlowSolver {
     private int[] sources=new int[0],sinks=new int[0],path=new int[0];
     private double[] usedSource=new double[0],usedDemand=new double[0],usedEdge=new double[0];
     void begin(int n,int m){
+        routeAllowed=null;
         nodes=n;edges=m;
         if(supply.length<n){int c=Math.max(n,supply.length*2+8);supply=new double[c];demand=new double[c];available=new double[c];unmet=new double[c];sourceAsk=new double[c];request=new double[c];headOut=new int[c];headIn=new int[c];distance=new int[c];nextEdge=new int[c];queue=new int[c];pathEfficiency=new double[c];sources=new int[c];sinks=new int[c];path=new int[c];usedSource=new double[c];usedDemand=new double[c];}
         if(capacity.length<m){int c=Math.max(m,capacity.length*2+8);capacity=new double[c];remaining=new double[c];efficiency=new double[c];flow=new double[c];edgeAsk=new double[c];from=new int[c];to=new int[c];priority=new int[c];nextOut=new int[c];nextIn=new int[c];usedEdge=new double[c];}
@@ -28,6 +30,13 @@ final class DirectedFlowSolver {
     }
     void capacity(int id,double cap){capacity[id]=finite(cap);}
     double flow(int id){return flow[id];}
+    double served(int id){return Math.max(0,demand[id]-unmet[id]);}
+    double sourceUsed(int id){return Math.max(0,supply[id]-available[id]);}
+    void routeFilter(java.util.function.BiPredicate<Integer,Integer> filter){routeAllowed=filter;}
+    void prepareRoutes(){
+        Arrays.fill(headOut,0,nodes,-1);Arrays.fill(headIn,0,nodes,-1);
+        for(int e=edges-1;e>=0;e--){nextOut[e]=headOut[from[e]];headOut[from[e]]=e;nextIn[e]=headIn[to[e]];headIn[to[e]]=e;}
+    }
     double request(int id){return request[id];}
     private static double finite(double v){return Double.isFinite(v)&&v>0?v:0;}
     /** Topological request used to preserve fractional protection grants, before slew capacities. */
@@ -95,11 +104,11 @@ final class DirectedFlowSolver {
         // until ALL routes have been scaled, so memory is O(graphs + edges), not cubic.
         for(int phase=0;phase<2;phase++)for(int sn=0;sn<sinkCount;sn++){
             int sink=sinks[sn];distances(sink,tier);int count=0;
-            for(int si=0;si<sourceCount;si++){int source=sources[si];if(distance[source]<=0)continue;
+            for(int si=0;si<sourceCount;si++){int source=sources[si];if(distance[source]<=0||routeAllowed!=null&&!routeAllowed.test(source,sink))continue;
                 for(int e=headOut[source];e>=0;e=nextOut[e])if(firstEdge(source,e,sink,tier))count++;
             }
             if(count==0)continue;
-            for(int si=0;si<sourceCount;si++){int source=sources[si];if(distance[source]<=0)continue;
+            for(int si=0;si<sourceCount;si++){int source=sources[si];if(distance[source]<=0||routeAllowed!=null&&!routeAllowed.test(source,sink))continue;
                 for(int first=headOut[source];first>=0;first=nextOut[first]){
                     if(!firstEdge(source,first,sink,tier))continue;buildPath(first,sink);if(pathFactor<=EPS)continue;
                     double want=Math.min(unmet[sink]/count,available[source]*pathFactor),factor=1;

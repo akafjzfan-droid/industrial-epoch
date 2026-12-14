@@ -16,8 +16,8 @@ public final class SyncPolicy {
     public record Decision(boolean allowed, Reason reason, double differenceHz, long remainingTicks) {}
     private record Pair(int first, int second) {}
     private static final class Window {
-        long firstEpoch, secondEpoch, since, last;
-        Window(long a,long b,long tick) { firstEpoch=a; secondEpoch=b; since=last=tick; }
+        long firstEpoch, secondEpoch, observedTicks, last;
+        Window(long a,long b,long tick) { firstEpoch=a; secondEpoch=b; last=tick; }
     }
     private final Map<Pair,Window> windows = new HashMap<>();
     private long lastTick = Long.MIN_VALUE;
@@ -37,11 +37,14 @@ public final class SyncPolicy {
         if (immediate != null) { windows.remove(pair); return immediate; }
         Window window = windows.get(pair);
         if (window == null || window.firstEpoch != a.epoch || window.secondEpoch != b.epoch
-            || tick-window.last > MAX_SAMPLE_AGE_TICKS) {
+            || tick-window.last >= HOLD_TICKS) {
             window = new Window(a.epoch,b.epoch,tick); windows.put(pair,window);
         }
+        // Fresh sample age and observation cadence are different. Sparse observations earn at
+        // most one freshness interval each; a wholly unobserved hold interval resets the proof.
+        window.observedTicks=Math.min(HOLD_TICKS,window.observedTicks+Math.min(MAX_SAMPLE_AGE_TICKS,Math.max(0,tick-window.last)));
         window.last = tick;
-        long remaining = Math.max(0,HOLD_TICKS-(tick-window.since));
+        long remaining = HOLD_TICKS-window.observedTicks;
         return new Decision(remaining == 0, remaining == 0 ? Reason.STABLE : Reason.STABILIZING,
             Math.abs(a.frequencyHz-b.frequencyHz),remaining);
     }

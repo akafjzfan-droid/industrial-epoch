@@ -41,6 +41,7 @@ public final class BlackstartParams {
 
     /** getFloat 坏值 WARN 的同键去重(防将来 15Hz 读键刷屏);只增不减,量级 = 键数。 */
     private static final ObjectSet<String> warnedKeys = new ObjectSet<>();
+    private static boolean planetWrite;
 
     private BlackstartParams(){
     }
@@ -91,6 +92,9 @@ public final class BlackstartParams {
             Log.warn("[bs] param 拒绝写入:从端不可改,参数由房主设置(" + key + ")");
             return false;
         }
+        if((PlanetIndustrialPolicy.enforced()||IndustrialDifficultyPolicy.unifiedFusion())&&!planetWrite&&(IndustrialDifficultyPolicy.KEY.equals(key)
+            ||BlackstartFusionPolicy.MODE_KEY.equals(key)||key.startsWith("blackstart.fusion.native.")))return false;
+        if(IndustrialDifficultyPolicy.KEY.equals(key) && !fitsRules(Vars.state.rules,key,value))return false;
         String epochKey = BlackstartFusionPolicy.epochKey(key);
         String previous = get(key, BlackstartFusionPolicy.MODE_KEY.equals(key) ? "standard" : "true");
         Vars.state.rules.tags.put(key, value);
@@ -102,6 +106,61 @@ public final class BlackstartParams {
         Call.setRules(Vars.state.rules);
         Log.info("[bs] param " + key + "=" + value);
         return true;
+    }
+
+    /** Candidate-only serialization check; no live tags are changed on failure. */
+    public static boolean fitsRules(mindustry.game.Rules rules,String key,String value){
+        if(rules==null||key==null||value==null)return false;
+        try{
+            var candidate=rules.copy();candidate.tags.put(key,value);
+            String json=mindustry.io.JsonIO.write(candidate);long bytes=0;
+            for(int i=0;i<json.length();i++){
+                char c=json.charAt(i);bytes+=c>=1&&c<=127?1:c<=2047?2:3;
+                if(bytes>60000)return false;
+            }
+            return true;
+        }catch(RuntimeException invalid){return false;}
+    }
+
+    /** Only a still-current, registered native rules-page session may write this one draft key. */
+    static boolean setPlanetProfile(String planet,String encoded){
+        if(Vars.state==null||Vars.state.rules==null||Vars.net!=null&&Vars.net.client())return false;
+        var candidate=Vars.state.rules.copy();candidate.tags.put(PlanetIndustrialPolicy.WORLD_MARKER,planet);
+        if(!fitsRules(candidate,IndustrialDifficultyPolicy.KEY,encoded))return false;
+        Runnable resume=NativeGeneratorRetrofit.captureRunningForUnification();
+        Vars.state.rules.tags.put(PlanetIndustrialPolicy.WORLD_MARKER,planet);
+        planetWrite=true;
+        try{boolean applied=set(IndustrialDifficultyPolicy.KEY,encoded);if(applied)resume.run();return applied;}finally{planetWrite=false;}
+    }
+    static boolean setIndustrialProfile(String encoded){
+        if(Vars.state==null||Vars.state.rules==null||Vars.net!=null&&Vars.net.client()||PlanetIndustrialPolicy.anyCampaign())return false;
+        var candidate=Vars.state.rules.copy();candidate.tags.put(IndustrialDifficultyPolicy.UNIFIED,"true");
+        if(!fitsRules(candidate,IndustrialDifficultyPolicy.KEY,encoded))return false;
+        Runnable resume=NativeGeneratorRetrofit.captureRunningForUnification();
+        Vars.state.rules.tags.put(IndustrialDifficultyPolicy.UNIFIED,"true");planetWrite=true;
+        try{boolean applied=set(IndustrialDifficultyPolicy.KEY,encoded);if(applied)resume.run();return applied;}finally{planetWrite=false;}
+    }
+
+    public static boolean setIndustrialDraft(IndustrialDifficultyMapUi.Session session,IndustrialDifficultyPolicy.Config config){
+        if(session==null||!session.allowsDraft()||config==null||config.revision()!=0||!IndustrialDifficultyPolicy.validate(config))return false;
+        String encoded=IndustrialDifficultyPolicy.encode(config);var rules=session.draftRules();
+        var candidate=rules.copy();candidate.tags.put(IndustrialDifficultyPolicy.UNIFIED,"true");
+        if(!fitsRules(candidate,IndustrialDifficultyPolicy.KEY,encoded))return false;
+        rules.tags.put(IndustrialDifficultyPolicy.UNIFIED,"true");rules.tags.put(IndustrialDifficultyPolicy.KEY,encoded);return true;
+    }
+    /** PausedDialog's native copy must retain the current authoritative version on parent close. */
+    static boolean mirrorIndustrialProfile(IndustrialDifficultyMapUi.Session session,mindustry.game.Rules copy){
+        if(session==null||!session.allowsMirror(copy))return false;
+        String raw=get(IndustrialDifficultyPolicy.KEY,null);if(raw==null){copy.tags.remove(IndustrialDifficultyPolicy.KEY);return true;}
+        var candidate=copy.copy();
+        for(String key:new String[]{IndustrialDifficultyPolicy.UNIFIED,PlanetIndustrialPolicy.WORLD_MARKER}){
+            String value=get(key,null);if(value==null)candidate.tags.remove(key);else candidate.tags.put(key,value);
+        }
+        if(!fitsRules(candidate,IndustrialDifficultyPolicy.KEY,raw))return false;
+        copy.tags.put(IndustrialDifficultyPolicy.KEY,raw);
+        for(String key:new String[]{IndustrialDifficultyPolicy.UNIFIED,PlanetIndustrialPolicy.WORLD_MARKER}){
+            String value=get(key,null);if(value==null)copy.tags.remove(key);else copy.tags.put(key,value);
+        }return true;
     }
 
     /**

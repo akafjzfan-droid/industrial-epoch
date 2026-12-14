@@ -18,7 +18,7 @@ import java.util.*;
  */
 public final class BlackstartTelemetry {
     private static final String REQUEST="bs05-fusion-observe-hello",STREAM="bs05-fusion-observe";
-    private static final int MAGIC=0x42534632,MAX_NODES=4096,MAX_PAIRS=8192,MAX_EVENTS=64,MAX_FLOWS=8192;
+    private static final int MAGIC=0x42534633,MAX_NODES=4096,MAX_PAIRS=8192,MAX_EVENTS=64,MAX_FLOWS=8192;
     private record FlowRow(int owner,int peer,int ownerBlock,int peerBlock,int team,float flow){}
     private record BoundFlow(FlowRow row,Building owner,Building peer){}
     private static final Map<Long,BoundFlow> remoteFlows=new HashMap<>();
@@ -41,6 +41,8 @@ public final class BlackstartTelemetry {
     private static long key(int a,int b){return ((long)Math.min(a,b)<<32)|(Math.max(a,b)&0xffffffffL);}
     private static boolean client(){return Vars.net!=null && Vars.net.client();}
     public static void clear(){
+        EngineeringProtection.clearRemote();
+        RealisticLineDamage.clearRemote();
         remote.clear();remoteIdentity.clear();remoteGraphs.clear();remotePairs.clear();remoteFlows.clear();remoteAt=-1;epoch++;sequence=0;
         remoteTraining=null;remoteOrigin=null;lastEventSeq=-1;
         nonce=java.util.concurrent.ThreadLocalRandom.current().nextLong();channel.begin(nonce);
@@ -122,11 +124,13 @@ public final class BlackstartTelemetry {
                 for(int i=0;i<owner.modLinks.size && flows.size()<MAX_FLOWS;i++){
                     Building peer=Vars.world==null?null:Vars.world.build(owner.modLinks.get(i));
                     if(!EngineeringFlowLimits.valid(owner,peer)||i>=owner.linkFlow.length)continue;
-                    float f=owner.linkFlow[i];if(!Float.isFinite(f)||f<0)continue;
+                    float f=owner.linkFlow[i];if(!Float.isFinite(f))continue;
                     flows.add(new FlowRow(owner.pos(),peer.pos(),owner.block.id,peer.block.id,owner.team.id,f));
                 }
             }
             out.writeInt(flows.size());for(FlowRow f:flows){out.writeInt(f.owner);out.writeInt(f.peer);out.writeInt(f.ownerBlock);out.writeInt(f.peerBlock);out.writeInt(f.team);out.writeFloat(f.flow);}
+            EngineeringObservation.write(out);
+            RealisticLineDamage.writeObservation(out);
             out.flush();return bytes.toByteArray();
         }catch(IOException impossible){throw new IllegalStateException(impossible);}
     }
@@ -181,12 +185,16 @@ public final class BlackstartTelemetry {
             }
             int flowCount=bounded(in.readInt(),MAX_FLOWS);Map<Long,FlowRow> flowRows=new HashMap<>();
             for(int i=0;i<flowCount;i++){
-                FlowRow row=new FlowRow(in.readInt(),in.readInt(),in.readInt(),in.readInt(),in.readInt(),(float)nonnegative(in.readFloat()));
+                FlowRow row=new FlowRow(in.readInt(),in.readInt(),in.readInt(),in.readInt(),in.readInt(),signedFlow(in.readFloat()));
                 if(flowRows.put(flowKey(row.owner,row.peer),row)!=null)throw new IOException("duplicate directed flow");
             }
+            var engineering=in.available()>0?EngineeringObservation.read(in):java.util.List.<EngineeringProtection.Observation>of();
+            var damage=in.available()>0?RealisticLineDamage.readObservation(in):java.util.List.<RealisticLineDamage.Observation>of();
             if(in.available()!=0)return false;
             // Decode every field before exposing or mutating any state.
             remote.clear();remote.putAll(next);remotePairs.clear();remotePairs.putAll(pairs);remoteAt=time;
+            EngineeringProtection.acceptRemote(engineering,time);
+            RealisticLineDamage.acceptRemote(damage,time);
             remoteFlows.clear();
             for(FlowRow row:flowRows.values()){
                 Building a=Vars.world==null?null:Vars.world.build(row.owner),b=Vars.world==null?null:Vars.world.build(row.peer);
@@ -246,6 +254,9 @@ public final class BlackstartTelemetry {
     }
     private static boolean fresh(long time){return remoteAt>=0 && time>=remoteAt && time-remoteAt<=TelemetryChannel.MAX_AGE_MILLIS;}
     /** A host observation, never a write to client simulation arrays. Missing/stale is NaN. */
+    private static float signedFlow(float flow)throws IOException{
+        if(!Float.isFinite(flow)||Math.abs(flow)>1e9)throw new IOException("invalid signed flow");return flow;
+    }
     public static float flowAt(Building owner,Building peer,long time){
         if(!fresh(time)||!EngineeringFlowLimits.valid(owner,peer))return Float.NaN;
         BoundFlow f=remoteFlows.get(flowKey(owner.pos(),peer.pos()));

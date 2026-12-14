@@ -1,10 +1,9 @@
 {
+  "description": "开采矿石，冶炼钢铁和铝，用蒸汽和电力驱动工厂。\nMine ore, refine steel and aluminium, and power factories with steam and electricity.",
   "displayName": "工业纪元",
-  "name": "blackstart",
-  "author": "TBD",
-  "main": "blackstart.BlackstartMod",
-  "description": "工业纪元 0.5 测试版。当前提供电网分区、多源与多级工程输电、逐线限流、原版发电适配、保护、储能及黑启动。工业时代、统一拟真难度、自有星球和科技树属于未来规划。构建号 flow-20261014-publish；联机双方须使用相同构建。",
-  "version": "0.5",
+  "java": true,
+  "main": "blackstart.campaign.part1.PartOneMod",
   "minGameVersion": 160,
-  "java": true
+  "name": "blackstart",
+  "version": "0.75.2-art06"
 }

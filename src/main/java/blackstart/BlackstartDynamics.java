@@ -62,16 +62,20 @@ public final class BlackstartDynamics {
             }
         });
         Events.run(EventType.Trigger.beforeGameUpdate,()->{if(authority()){
+            EngineeringGrid.beginFrame();
             prepare(Time.delta/60d);
             // Budget the current paid commands before the native engine consumes them.
             if(BlackstartFusionPolicy.active())BlackstartLinks.tick();
         }});
-        Events.run(EventType.Trigger.afterGameUpdate,()->{if(authority())finish(Time.delta/60d);});
+        Events.run(EventType.Trigger.afterGameUpdate,()->{if(authority()){
+            try{finish(Time.delta/60d);}finally{EngineeringGrid.endFrame();}
+        }});
     }
     private static boolean authority(){return Vars.state!=null && Vars.state.isPlaying() && !Vars.state.isEditor() && (Vars.net==null || !Vars.net.client());}
     private static boolean live(Building b){return b!=null && b.tile!=null && !b.dead && Vars.world!=null && Vars.world.build(b.pos())==b && b.power!=null && b.power.graph!=null;}
 
     public static void prepare(double seconds){
+        EngineeringGrid.prepare();
         DynamicsModel.nonnegative(seconds,"seconds");if(seconds==0 || (Vars.net!=null && Vars.net.client()))return;
         BlackstartContinuity.beforeUpdate();
         boolean fusion=BlackstartFusionPolicy.active();
@@ -158,7 +162,7 @@ public final class BlackstartDynamics {
             IslandDynamicsSnapshot old=priorMembers.get(b.pos());
             if(old!=null && Double.isFinite(old.frequencyHz)){
                 double weight=b.block instanceof ControlledGenerator g?g.ratedPower:b.block instanceof ControlledStorage s && s.forming?s.dischargeLimit:0;
-                if(fusion && b.block.minfo.mod==null && b.block instanceof mindustry.world.blocks.power.PowerGenerator g)weight=Math.max(1,g.powerProduction*60d);
+                if(fusion && (b.block.minfo.mod==null || b instanceof blackstart.electric.SteamDynamo.DynamoBuild) && b.block instanceof mindustry.world.blocks.power.PowerGenerator g)weight=Math.max(1,g.powerProduction*60d);
                 if(fusion && b.block instanceof mindustry.world.blocks.sandbox.PowerSource)weight=1;
                 weighted+=old.frequencyHz*weight;totalWeight+=weight;
             }
@@ -171,28 +175,34 @@ public final class BlackstartDynamics {
             storage.prepareFrame(seconds,reference,deficit);
             deficit=Math.max(0,deficit-storage.getPowerProduction()*60d);
         }
-        boolean nativeMixed=fusion && members.stream().anyMatch(b->b.block.minfo.mod==null &&
-            (b.block instanceof mindustry.world.blocks.power.PowerGenerator || b.block instanceof mindustry.world.blocks.sandbox.PowerSource));
         double automaticRating=0,manualPower=0;
-        for(Building b:members)if(b instanceof ControlledGenerator.ControlledGeneratorBuild gen && gen.machine().running()){
+        for(Building b:members)if(b.enabled && b instanceof ControlledGenerator.ControlledGeneratorBuild gen && gen.machine().requested() && gen.machine().running()){
             if(gen.dispatchPermille()<0)automaticRating+=((ControlledGenerator)b.block).ratedPower;
             else manualPower+=((ControlledGenerator)b.block).ratedPower*gen.dispatchPermille()/1000d;
         }
         var dispatchReading=sum(graphs,batteryNet);
         double residual=Math.max(0,dispatchReading.demand()+Math.max(0,dispatchReading.linkNetDraw())-
             dispatchReading.legacyPower()-dispatchReading.storagePower()-manualPower);
+        double electricalDuty=dispatchReading.demand()+Math.max(0,dispatchReading.linkNetDraw())+Math.abs(batteryNet);
+        // An empty native buffer can accept a manual charging command before the
+        // first positive battery-net sample exists. Do not suppress that first joule.
+        boolean chargingCommand=manualPower>1e-6 && hasChargeRoom(graphs);
+        boolean unloaded=electricalDuty<=1e-6 && !chargingCommand;
         for(Building b:members)if(b instanceof ControlledGenerator.ControlledGeneratorBuild generator){
             ControlledGenerator block=(ControlledGenerator)b.block;
-            boolean wasRunning=generator.machine().running();
-            double scheduled=generator.dispatchPermille()<0?setpoints.getOrDefault(generator,0d):block.ratedPower*generator.dispatchPermille()/1000d;
-            if(nativeMixed && generator.dispatchPermille()<0)scheduled=residual*block.ratedPower/Math.max(block.ratedPower,automaticRating);
+            boolean automatic=generator.dispatchPermille()<0;
+            // Recompute all online automatic units together; startup snapshots are
+            // not a dispatch policy and disabled machines cannot dilute shares.
+            double scheduled=automatic
+                ?(generator.machine().requested()&&generator.machine().running()&&b.enabled?residual*block.ratedPower/Math.max(block.ratedPower,automaticRating):0)
+                :block.ratedPower*generator.dispatchPermille()/1000d;
+            if(automatic && generator.machine().running()&&b.enabled)setpoints.put(generator,scheduled);
             double target=scheduled-block.ratedPower*((oldFrequency-50)/50)/0.05;
+            // Preserve the dial, but an idle bus is not a demand to burn scheduled
+            // electrical power. Both modes unload within their mechanical limits.
+            if(unloaded)target=0;
             generator.prepareFrame(seconds,target);
-            if(!wasRunning && generator.machine().running()){
-                double totalRating=0;
-                for(Building other:members)if(other instanceof ControlledGenerator.ControlledGeneratorBuild gen && gen.machine().running())totalRating+=((ControlledGenerator)other.block).ratedPower;
-                setpoints.put(generator,before.demand()*block.ratedPower/Math.max(block.ratedPower,totalRating));
-            }else if(!generator.machine().running())setpoints.remove(generator);
+            if(!generator.machine().running()||!b.enabled)setpoints.remove(generator);
         }
         // D-36(e): 有机组在 STARTING 且本岛尚无参考时,发布启动态而非 UNENERGIZED(激活 SyncPolicy 既有 STARTING 拒绝分支)。
         boolean starting=false;
@@ -214,13 +224,25 @@ public final class BlackstartDynamics {
                 var local=PowerGraphMeasurements.read(graph);
                 double localSupply=local.legacyPower()+local.controlledPower()+local.storagePower()-
                     local.linkNetDraw()-NativeGridRegistry.batteryNet(graph);
-                served+=Math.min(local.demand(),Math.max(0,localSupply));
+                served+=graph instanceof EngineeringPowerGraph engineering&&EngineeringGrid.active()&&EngineeringGrid.supported(graph)
+                    ?Math.min(local.demand(),engineering.deliveredNativePower())
+                    :Math.min(local.demand(),Math.max(0,localSupply));
             }
             f=EquivalentGridModel.frequencyStep(oldFrequency,served,reading.demand(),0,seconds);
             state=SyncPolicy.ReferenceState.LIVE;
         }
         else if(kind==ReferenceKind.DYNAMIC){
-            f=DynamicsModel.frequencyStep(oldFrequency,reading.controlledPower()+reading.storagePower()-reading.demand()-Math.max(0,reading.linkNetDraw())-reading.batteryNet(),referenceBase,4,seconds);
+            // An electrically unloaded reference follows idle speed control instead
+            // of indefinitely integrating surplus power. Battery and link duty must
+            // keep the loaded swing equation active; this creates no electrical energy.
+            boolean reducible=true;
+            for(Building b:members)if(b.enabled && b instanceof ControlledGenerator.ControlledGeneratorBuild gen
+                && gen.machine().running() && ((ControlledGenerator)b.block).minimumPower>0){reducible=false;break;}
+            boolean idle=reducible && reading.storagePower()<=1e-6
+                && (!chargingCommand || reading.controlledPower()<=1e-6)
+                && reading.demand()+Math.max(0,reading.linkNetDraw())+Math.abs(reading.batteryNet())<=1e-6;
+            f=idle?DynamicsModel.idleReferenceStep(oldFrequency,seconds)
+                :DynamicsModel.frequencyStep(oldFrequency,reading.controlledPower()+reading.storagePower()-reading.demand()-Math.max(0,reading.linkNetDraw())-reading.batteryNet(),referenceBase,4,seconds);
             state=Double.isFinite(f) && f>0?SyncPolicy.ReferenceState.LIVE:SyncPolicy.ReferenceState.UNKNOWN;
         }else if(reading.unknownSource())state=SyncPolicy.ReferenceState.UNKNOWN;
         else if(starting)state=SyncPolicy.ReferenceState.STARTING;
@@ -233,9 +255,17 @@ public final class BlackstartDynamics {
         for(PowerGraph graph:graphs){var r=PowerGraphMeasurements.read(graph);demand+=r.demand();legacy+=r.legacyPower();controlled+=r.controlledPower();storage+=r.storagePower();loss+=r.linkNetDraw();base+=r.referenceBase();unknown|=r.unknownSource();}
         return new PowerGraphMeasurements.Reading(demand,legacy,controlled,storage,loss,batteryNet,base,unknown);
     }
+    private static boolean hasChargeRoom(List<PowerGraph> graphs){
+        for(PowerGraph graph:graphs)for(Building b:graph.batteries)
+            if(b.enabled && b.power!=null && b.block.consPower!=null && b.block.consPower.buffered
+                && Float.isFinite(b.power.status) && b.block.consPower.capacity*Math.max(0,1-b.power.status)>1e-6)return true;
+        return false;
+    }
     public static void finish(double seconds){
         if(Vars.net!=null && Vars.net.client())return;
         for(Building b:devices)if(live(b) && b instanceof ControlledStorage.ControlledStorageBuild storage)storage.finishFrame(seconds);
+        EngineeringProtection.finish(seconds);
+        RealisticLineDamage.step(seconds);
         BlackstartContinuity.afterUpdate(seconds*60d);
     }
     static double savedSetpoint(ControlledGenerator.ControlledGeneratorBuild b){return setpoints.getOrDefault(b,0d);}

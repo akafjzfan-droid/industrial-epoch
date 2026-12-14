@@ -1,0 +1,157 @@
+{
+  "schema": 1,
+  "layoutVersion": "part1-native-075",
+  "maps": {
+    "early-steamworks": {
+      "factory": {
+        "bounds": [
+          81,
+          175,
+          95,
+          215
+        ],
+        "bankPump": [
+          96,
+          215
+        ]
+      },
+      "core": [
+        100,
+        184
+      ],
+      "dimensions": [
+        414,
+        414
+      ],
+      "resources": {
+        "copper": {
+          "nearestNativeDrill": [
+            84,
+            171
+          ]
+        },
+        "lead": {
+          "nearestNativeDrill": [
+            103,
+            170
+          ]
+        },
+        "coal": {
+          "nearestNativeDrill": [
+            77,
+            184
+          ]
+        },
+        "blackstart-iron-ore": {
+          "nearestNativeDrill": [
+            114,
+            193
+          ]
+        },
+        "blackstart-clay": {
+          "nearestNativeDrill": [
+            64,
+            180
+          ]
+        },
+        "sand": {
+          "nearestNativeDrill": [
+            102,
+            184
+          ]
+        }
+      },
+      "remoteAreas": [],
+      "groundSpawns": [
+        [
+          305,
+          212
+        ],
+        [
+          144,
+          149
+        ]
+      ]
+    },
+    "early-expansion": {
+      "factory": {
+        "bounds": [
+          276,
+          134,
+          314,
+          146
+        ],
+        "bankPump": [
+          315,
+          143
+        ]
+      },
+      "core": [
+        295,
+        126
+      ],
+      "dimensions": [
+        414,
+        414
+      ],
+      "resources": {
+        "copper": {
+          "nearestNativeDrill": [
+            291,
+            119
+          ]
+        },
+        "lead": {
+          "nearestNativeDrill": [
+            306,
+            117
+          ]
+        },
+        "coal": {
+          "nearestNativeDrill": [
+            272,
+            137
+          ]
+        },
+        "blackstart-iron-ore": {
+          "nearestNativeDrill": [
+            306,
+            149
+          ]
+        },
+        "blackstart-clay": {
+          "nearestNativeDrill": [
+            273,
+            130
+          ]
+        },
+        "sand": {
+          "nearestNativeDrill": [
+            295,
+            106
+          ]
+        }
+      },
+      "remoteAreas": [
+        [
+          221,
+          184
+        ],
+        [
+          170,
+          205
+        ]
+      ],
+      "groundSpawns": [
+        [
+          62,
+          174
+        ],
+        [
+          198,
+          184
+        ]
+      ]
+    }
+  }
+}

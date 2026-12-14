@@ -58,10 +58,16 @@ public final class EngineeringFlowLimits {
         // Work on a candidate. Failed validation/writes never mutate the runtime limit.
         var candidate=new TreeMap<Long,Entry>();entries.forEach((k,v)->{if(v.live())candidate.put(k,v);});
         long k=key(a,b);if(percent==100)candidate.remove(k);else candidate.put(k,new Entry(a,b,a.team.id,a.block.name,b.block.name,percent));
+        // Reciprocal legacy records describe one physical line. Apply both in ONE rules write.
+        if(ManagedLinePolicy.automatic(a,b)&&valid(b,a)){
+            long reverse=key(b,a);if(percent==100)candidate.remove(reverse);
+            else candidate.put(reverse,new Entry(b,a,b.team.id,b.block.name,a.block.name,percent));
+        }
         if(!persist(candidate))return false;entries.clear();entries.putAll(candidate);dirty=false;BlackstartLinks.markDirty();return true;
     }
     /** Explicit line removal invalidates an entry even when immediately reconnected while paused. */
     static void removed(GatewayNode.GatewayNodeBuild owner,int peer){
+        EngineeringProtection.removed(owner,peer);
         long k=((long)owner.pos()<<32)|(peer&0xffffffffL);Entry e=entries.get(k);
         if(e!=null&&e.owner==owner){entries.remove(k);dirty=true;
             if(host()&&Vars.state!=null&&Vars.state.isGame()&&!Vars.state.isEditor()&&persist(entries))dirty=false;

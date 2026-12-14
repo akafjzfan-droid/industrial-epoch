@@ -11,23 +11,23 @@ public final class Build {
         Path root = Path.of(System.getProperty("user.dir")).toAbsolutePath();
         Path engine = Path.of(args.length > 0 ? args[0] :
             "libs/desktop.jar").toAbsolutePath();
-        String expected = "f3a66564b1fbf45a1c0e50d7499c2283";
+        String expected = "a63b4fcfb2c2dc537f77cd08af517b3478ec94ae7a5160b3993f09264a1d1b7f";
         if (!hash(engine).equals(expected)) throw new IllegalStateException("Engine fingerprint mismatch");
         Path build = Files.createTempDirectory(Files.createDirectories(root.resolve("build")), "compile-");
         Path classes = Files.createDirectory(build.resolve("classes"));
-        List<String> command = new ArrayList<>(List.of(
-            Path.of(System.getProperty("java.home"), "bin",
-                System.getProperty("os.name").startsWith("Windows") ? "javac.exe" : "javac").toString(),
-            "-encoding", "UTF-8", "--release", "17", "-g", "-cp", engine.toString(), "-d", classes.toString()));
-        try (var paths = Files.walk(root.resolve("src/main/java"))) {
-            paths.filter(p -> p.toString().endsWith(".java")).sorted().forEach(p -> command.add(p.toString()));
+        Path sources = root.resolve("src/main/java");
+        try (var paths = Files.walk(sources)) {
+            var all = paths.filter(p -> p.toString().endsWith(".java"))
+                .map(sources::relativize).map(p -> p.toString().replace('\\', '/')).sorted().toList();
+            compile(engine, classes, sources, all, "-g");
         }
-        int exit = new ProcessBuilder(command).inheritIO().start().waitFor();
-        if (exit != 0) throw new IllegalStateException("javac exit=" + exit);
+        // The original release compiled these earlier modules with line numbers only.
+        compile(engine, classes, sources, Files.readAllLines(root.resolve("tools/line-debug.txt")),
+            "-g:source,lines");
         SortedMap<String, Path> entries = new TreeMap<>();
         collect(classes, entries);
         collect(root.resolve("src/main/resources"), entries);
-        Path output = Files.createDirectories(root.resolve("dist")).resolve("blackstart-0.5-test.jar");
+        Path output = Files.createDirectories(root.resolve("dist")).resolve("industrial-epoch-0.75.2-art06.jar");
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(output))) {
             for (var entry : entries.entrySet()) {
                 byte[] data = Files.readAllBytes(entry.getValue());
@@ -38,13 +38,25 @@ public final class Build {
                 zip.putNextEntry(ze); zip.write(data); zip.closeEntry();
             }
         }
-        String result = "BUILD_OK entries=" + entries.size() + " md5=" + hash(output);
+        String result = "BUILD_OK entries=" + entries.size() + " sha256=" + hash(output);
         System.out.println(result);
         Files.createDirectories(root.resolve("evidence"));
         Files.writeString(root.resolve("evidence/build-latest.txt"), result + "\njava=" +
             System.getProperty("java.runtime.version") + "\nvendor=" + System.getProperty("java.vendor") +
             "\nos=" + System.getProperty("os.name") + "\nlocale=" + Locale.getDefault() +
-            "\nengine=" + engine + "\nengineMD5=" + expected + "\n", StandardCharsets.UTF_8);
+            "\nengine=" + engine + "\nengineSHA256=" + expected + "\n", StandardCharsets.UTF_8);
+    }
+    private static void compile(Path engine, Path classes, Path sources,
+                                List<String> files, String debug) throws Exception {
+        // Use an argument file so a large source set also works on Windows.
+        Path args = classes.getParent().resolve("sources.txt");
+        Files.write(args, files, StandardCharsets.UTF_8);
+        String compiler = System.getProperty("os.name").startsWith("Windows") ? "javac.exe" : "javac";
+        var javac = Path.of(System.getProperty("java.home"), "bin", compiler);
+        int exit = new ProcessBuilder(javac.toString(), "-encoding", "UTF-8", "--release", "17",
+            debug, "-proc:none", "-sourcepath", classes.toString(), "-cp", classes + File.pathSeparator + engine,
+            "-d", classes.toString(), "@" + args).directory(sources.toFile()).inheritIO().start().waitFor();
+        if (exit != 0) throw new IllegalStateException("javac exit=" + exit);
     }
     private static void collect(Path base, Map<String, Path> entries) throws IOException {
         try (var paths = Files.walk(base)) {
@@ -55,7 +67,7 @@ public final class Build {
         }
     }
     private static String hash(Path path) throws Exception {
-        MessageDigest digest = MessageDigest.getInstance("MD5");
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
         try (InputStream in = Files.newInputStream(path)) {
             byte[] buffer = new byte[65536]; int n;
             while ((n = in.read(buffer)) != -1) digest.update(buffer, 0, n);

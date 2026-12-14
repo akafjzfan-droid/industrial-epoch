@@ -3,3 +3,7 @@
 # 二进制显式声明,不做换行转换
 *.png binary
 *.jar binary
+*.msav binary
+# javac records source offsets in pattern-variable debug names.
+src/main/java/blackstart/arsenal/ServicePayloads.java -text
+src/main/java/blackstart/electric/SteamDynamo.java -text

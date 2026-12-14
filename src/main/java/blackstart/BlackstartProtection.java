@@ -37,6 +37,7 @@ public final class BlackstartProtection {
     }
 
     public static int linkGateReason(Building owner, Building target){
+        if(!EngineeringProtection.gate(owner,target,true))return 7;
         int reason = deviceReason(owner);
         if(reason != 0) return reason;
         reason = deviceReason(target);
@@ -258,7 +259,7 @@ public final class BlackstartProtection {
             if(feed != null){
                 for(int f = 0; f < feed.size; f++){
                     BlackstartLinks.ServingLink s = feed.get(f);
-                    if(s.state == 1 && s.flow >= block.tripLoadFrac * s.capacity){
+                    if(!EngineeringGrid.active()&&s.state == 1 && s.flow >= block.tripLoadFrac * s.capacity){
                         overloaded = true;
                         load = Math.max(load, s.flow / s.capacity);
                     }
@@ -266,7 +267,7 @@ public final class BlackstartProtection {
             }
             if(overloaded) b.overSec += dt;
             else b.overSec = Math.max(0f, b.overSec - block.resetRateMul * dt);
-            if(b.run == 0 && b.closed && b.overSec >= block.tripDelaySec){
+            if(!EngineeringGrid.active()&&b.run == 0 && b.closed && b.overSec >= block.tripDelaySec){
                 b.overSec = 0f;
                 b.successSec = 0f;
                 BlackstartEvents.push(BlackstartEvents.Kind.TRIP, b.tileX(), b.tileY(), 0, load * 100f);
@@ -283,10 +284,11 @@ public final class BlackstartProtection {
                 if(b.coolSec <= 0f){
                     if(!(Vars.net != null && Vars.net.client()) && tieVerdict(b.tileX(), b.tileY()) > 0){
                         int reason=(int)((tieCause(b.tileX(),b.tileY())>>>8)&255)-1;
-                        if(BlackstartContinuity.stabilizing() && (reason==SyncPolicy.Reason.UNKNOWN.ordinal()
-                            || reason==SyncPolicy.Reason.STABILIZING.ordinal())){
+                        if(reason==SyncPolicy.Reason.STABILIZING.ordinal()
+                            ||BlackstartContinuity.stabilizing()&&reason==SyncPolicy.Reason.UNKNOWN.ordinal()){
                             // Cooling still expires; a missing fresh permit cannot authorize closure.
-                            // Defer only the failure verdict, bounded by the load window.
+                            // A measured pending window is not a failed attempt. Unknown data
+                            // gets only the existing bounded load grace, never permission to close.
                             b.coolSec=0;b.successSec=0;continue;
                         }
                         b.run = 3;

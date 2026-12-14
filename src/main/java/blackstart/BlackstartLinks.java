@@ -121,7 +121,7 @@ public final class BlackstartLinks {
     /** 本拍有效链路数(<= linkScratch.size;超出的陈旧对象不读)。 */
     private static int linkCount;
     /** Standard transport dispatch; reuses primitive arrays between physical frames. */
-    private static final DirectedFlowSolver flowSolver = new DirectedFlowSolver();
+    private static final BidirectionalFlowSolver flowSolver = new BidirectionalFlowSolver();
     private static final Seq<Acc> flowGraphs = new Seq<>();
 
     /** T3 回执平铺对象池与按 target 复用的 collector;容量增长才分配,内容到下一拍有效。 */
@@ -254,6 +254,7 @@ public final class BlackstartLinks {
      */
     private static void settle(){
         long t0 = System.nanoTime();
+        ManagedLinePolicy.beginFrame();
 
         // ---- 步骤 0:注册表整理(倒序剔除无效;存活者需求激活 A 路,幂等 field store)----
         for(int i = registry.size - 1; i >= 0; i--){
@@ -367,14 +368,16 @@ public final class BlackstartLinks {
                     PowerGraph dst = peer.power == null ? null : peer.power.graph;
                     L.target = peer;
                     L.dst = dst;
-                    L.userCapacity=rating*EngineeringFlowLimits.fraction(gw,peer);
+                    L.automatic=ManagedLinePolicy.automatic(gw,peer);
+                    L.userCapacity=(float)(ManagedLinePolicy.limit(gw,peer)/60d);
                     if(dst == null){
                         L.state = -1;
                         continue;
                     }
+                    if(ManagedLinePolicy.duplicate(gw,peer)){L.state=6;continue;}
                     // 012(D22)开断步:链路关断 → F=0、rawState=2,不参与 sumWant/sumGet/任何预算。
                     // 判定优先级照 D21:离线(-1)优先于本档;同图(0)让位给开断(2)。
-                    if(i < gw.linkOpen.length && !gw.linkOpen[i]){
+                    if(i < gw.linkOpen.length && !gw.linkOpen[i] || !ManagedLinePolicy.peerOpen(gw,peer)){
                         L.state = 2;
                         continue;
                     }
@@ -398,9 +401,8 @@ public final class BlackstartLinks {
                     // 013(D32):读平行数组 tier/grant(缺省 tier=2 / grant=1f;写入端已钳,这里防御再钳一次)
                     int tier = i < gw.linkTier.length ? gw.linkTier[i] : 2;
                     if(tier < 1) tier = 1; else if(tier > 3) tier = 3;
-                    float grant = i < gw.linkGrant.length ? gw.linkGrant[i] : 1f;
-                    if(!(grant >= 0f)) grant = 0f; else if(grant > 1f) grant = 1f;   // NaN 也接地
                     L.tier = tier;
+                    float grant = ManagedLinePolicy.grant(gw,peer);
                     L.grant = grant;
                     float raw = dstAcc.deficit / oneMinusL;   // 钳位前需求(供状态判定;threshold 只压 want,不压它)
                     L.rawDemand = raw;
@@ -537,7 +539,7 @@ public final class BlackstartLinks {
             // 防御:平行数组不变量由第 7 写点维护(复核B-F2:双数组同查;012 扩到去抖两数组)
             if(L.index < owner.linkFlow.length && L.index < owner.linkState.length
                 && L.index < owner.linkStateRaw.length && L.index < owner.linkHold.length){
-                owner.linkFlow[L.index] = L.f;
+                owner.linkFlow[L.index] = L.reverse?-L.f:L.f;
                 // D9 状态字节(011 口径,保留):1=饱和(钳位前口径)、0=正常、-1=离线·悬挂;
                 // 012(D21)起值域扩 2=分闸,并由下列管道 2 拍确认后写 linkState;
                 // 013(D33/D34)再扩 5=受限(系数口径)、6=同网(原同图 0)。
@@ -560,12 +562,12 @@ public final class BlackstartLinks {
                 }
             }
             if(L.transport && L.f > 0f && L.target != null){
-                owner.linkDrawCmd += L.f;                 // 需求申报(源侧取电)
+                L.sender().linkDrawCmd += L.f;             // Actual sending endpoint pays.
                 // Standard dispatch already balances THIS frame's intrinsic production and
                 // every relay's arrivals/local demand. Old coverage must not shrink only the
                 // arriving leg after the matching outgoing leg has been budgeted.
                 float cov = BlackstartFusionPolicy.active()?1f:lastCov(L.src);
-                L.target.linkInjCmd += L.f * L.oneMinusL * cov;   // 出力申报(到货 = F×(1−l)×lastCov)
+                L.receiver().linkInjCmd += L.f * L.oneMinusL * cov;
             }
         }
 
@@ -604,7 +606,7 @@ public final class BlackstartLinks {
             // DirectedFlowSolver 全路径被跳过,语义与修复前一致,只是不再崩)。
             Link l=linkScratch.get(k);Acc s=l.src==null?null:graphAcc.get(l.src),d=l.dst==null?null:graphAcc.get(l.dst);
             flowSolver.edge(k,s==null?0:s.flowIndex,d==null?0:d.flowIndex,
-                l.transport && l.grant>0?l.userCapacity:0,l.oneMinusL,l.tier);
+                l.transport && l.grant>0?l.userCapacity:0,l.oneMinusL,l.tier,l.automatic);
         }
         flowSolver.prepare();
         for(int k=0;k<linkCount;k++){
@@ -612,27 +614,106 @@ public final class BlackstartLinks {
             float bound=l.userCapacity;
             float previous=l.index<l.owner.linkFlow.length?l.owner.linkFlow[l.index]:0;
             previous=BlackstartContinuity.linkBaseline(l.owner,l.target,previous,bound);
-            double cap=Math.min(bound,Math.max(0,previous)+l.rating*l.slew*settleDtTicks/60d);
-            l.frameCapacity=(float)cap;flowSolver.capacity(k,l.grant>0?cap:0);
+            double step=l.rating*l.slew*settleDtTicks/60d;
+            l.forwardCap=(float)Math.min(bound,Math.max(0,previous)+step);
+            l.reverseCap=l.automatic?(float)Math.min(bound,Math.max(0,-previous)+step):0;
+            if(l.grant<=0)l.forwardCap=l.reverseCap=0;
+            if(!SafetyNet.importAllowed(l.dst))l.forwardCap=0;
+            if(!SafetyNet.importAllowed(l.src))l.reverseCap=0;
+            l.frameCapacity=Math.max(l.forwardCap,l.reverseCap);flowSolver.directionalCapacity(k,l.forwardCap,l.reverseCap);
         }
-        flowSolver.solve();
+        solveWithDirectionHolds();
         boolean partialGrant=false;
         for(int k=0;k<linkCount;k++){
             Link l=linkScratch.get(k);if(!l.transport)continue;
             // A first-path request is diagnostic, not a hard transport ceiling. The actual
             // path solution includes extra losses when a bottleneck requires a longer route.
-            l.rawDemand=(float)Math.max(flowSolver.flow(k),flowSolver.request(graphAcc.get(l.dst).flowIndex)/l.oneMinusL);
+            boolean reverse=flowSolver.flow(k)<0;
+            l.rawDemand=(float)Math.max(Math.abs(flowSolver.flow(k)),flowSolver.request(graphAcc.get(reverse?l.src:l.dst).flowIndex)/l.oneMinusL);
             l.ask=Math.min(l.rating,l.rawDemand);l.want=l.ask*l.grant;
-            if(l.grant>0&&l.grant<1){partialGrant=true;flowSolver.capacity(k,Math.min(l.frameCapacity,l.want));}
+            if(l.grant>0&&l.grant<1){partialGrant=true;
+                l.forwardCap=Math.min(l.forwardCap,l.want);l.reverseCap=Math.min(l.reverseCap,l.want);
+                flowSolver.directionalCapacity(k,l.forwardCap,l.reverseCap);}
         }
-        if(partialGrant)flowSolver.solve();
+        if(partialGrant)solveWithDirectionHolds();
+        if(EngineeringGrid.active())projectEngineeringPorts();
         for(int k=0;k<linkCount;k++){
-            Link l=linkScratch.get(k);if(!l.transport)continue;l.f=(float)flowSolver.flow(k);
+            Link l=linkScratch.get(k);if(!l.transport)continue;float signed=(float)flowSolver.flow(k);l.reverse=signed<0;l.f=Math.abs(signed);
+            if(l.reverse){PowerGraph tmp=l.src;l.src=l.dst;l.dst=tmp;}
             l.scaleS=l.want>EPS?Math.min(1,l.f/l.want):1;l.scaleT=1;
             boolean saturated=l.rawDemand>l.rating*1.05f && l.f>=l.rating*.95f;
             l.state=(byte)(saturated?1:l.ask>EPS && l.grant*l.scaleS<.95f?5:0);
         }
         flowGraphs.clear(); // No extra graph references survive this settlement.
+    }
+
+    /** Tighten the managed path solution until every native port can physically pay its leg.
+     * Candidate arrivals are projected together, so a relay never becomes a new source. */
+    private static void projectEngineeringPorts(){
+        double[] limits=new double[2*linkCount];
+        for(int k=0;k<linkCount;k++){
+            Link l=linkScratch.get(k);limits[2*k]=l.transport?l.forwardCap:0;limits[2*k+1]=l.transport?l.reverseCap:0;
+        }
+        for(int iteration=0;iteration<32;iteration++){
+            var fractions=engineeringPortFractions();
+            boolean changed=false;
+            for(int k=0;k<linkCount;k++){
+                Link l=linkScratch.get(k);double signed=flowSolver.flow(k),flow=Math.abs(signed);if(!l.transport||flow<=1e-8)continue;
+                double[] sender=fractions.get(signed<0?l.target:l.owner),receiver=fractions.get(signed<0?l.owner:l.target);
+                double ratio=Math.min(sender==null?1:sender[0],receiver==null?1:receiver[1]);
+                int dir=2*k+(signed<0?1:0);
+                if(ratio<1-1e-6){double next=Math.min(limits[dir],flow*Math.max(0,ratio));if(limits[dir]-next>1e-7){limits[dir]=next;flowSolver.directionalCapacity(k,limits[2*k],limits[2*k+1]);changed=true;}}
+            }
+            if(!changed)return;solveWithDirectionHolds();
+        }
+        // Reject only currently unpayable physical lines, then certify the rerouted solution.
+        // Every productive pass removes at least one line, so this ends within E+1 passes.
+        int isolated=0;
+        for(int pass=0;pass<=linkCount;pass++){
+            var fractions=engineeringPortFractions();int removed=0;
+            for(int k=0;k<linkCount;k++){
+                Link l=linkScratch.get(k);double signed=flowSolver.flow(k),flow=Math.abs(signed);
+                if(!l.transport||flow<=1e-8)continue;
+                double[] sender=fractions.get(signed<0?l.target:l.owner),receiver=fractions.get(signed<0?l.owner:l.target);
+                double ratio=Math.min(sender==null?1:sender[0],receiver==null?1:receiver[1]);
+                if(ratio<1-1e-6){flowSolver.capacity(k,0);removed++;}
+            }
+            isolated+=removed;
+            if(removed==0){
+                arc.util.Log.warn("[bs] engineering port projection isolated @ unpaid lines after 32 bounded passes",isolated);
+                return;
+            }
+            solveWithDirectionHolds();
+        }
+        throw new IllegalStateException("port isolation exceeded physical edge bound");
+    }
+    private static java.util.IdentityHashMap<GatewayNode.GatewayNodeBuild,double[]> engineeringPortFractions(){
+        var candidates=new java.util.IdentityHashMap<PowerGraph,java.util.IdentityHashMap<GatewayNode.GatewayNodeBuild,double[]>>();
+        for(int k=0;k<linkCount;k++){
+            Link l=linkScratch.get(k);double signed=flowSolver.flow(k),flow=Math.abs(signed);if(!l.transport||flow<=1e-8)continue;
+            var sender=signed<0?l.target:l.owner;var receiver=signed<0?l.owner:l.target;
+            candidates.computeIfAbsent(sender.power.graph,g->new java.util.IdentityHashMap<>()).computeIfAbsent(sender,b->new double[2])[0]+=flow;
+            candidates.computeIfAbsent(receiver.power.graph,g->new java.util.IdentityHashMap<>()).computeIfAbsent(receiver,b->new double[2])[1]+=flow*l.oneMinusL;
+        }
+        var fractions=new java.util.IdentityHashMap<GatewayNode.GatewayNodeBuild,double[]>();
+        for(var entry:candidates.entrySet())if(entry.getKey() instanceof EngineeringPowerGraph&&EngineeringGrid.supported(entry.getKey()))
+            fractions.putAll(EngineeringPortProjection.project(entry.getKey(),entry.getValue(),true,.20f).fractions());
+        return fractions;
+    }
+    private static void solveWithDirectionHolds(){
+        for(int pass=0;pass<=2*linkCount;pass++){
+            flowSolver.solve();boolean changed=false;
+            for(int k=0;k<linkCount;k++){
+                Link l=linkScratch.get(k);if(!l.transport||!l.automatic)continue;float flow=(float)flowSolver.flow(k);
+                if(flow==0&&l.directionTicked)continue;
+                float ticks=l.directionTicked?0:settleDtTicks;l.directionTicked=true;
+                if(!ManagedLinePolicy.allowDirection(l.owner,l.target,flow,ticks)){
+                    flowSolver.blockDirection(k,flow<0);changed=true;
+                }
+            }
+            if(!changed)return;
+        }
+        throw new IllegalStateException("direction hold exceeded edge bound");
     }
 
     /** 上一拍源图覆盖率:clamp(lastProduced / max(lastNeeded, EPS), 0, 1);needed=0 → 1(修⑤)。 */
@@ -722,6 +803,10 @@ public final class BlackstartLinks {
         float rating;
         float userCapacity;
         float frameCapacity;
+        float forwardCap,reverseCap;
+        boolean automatic,reverse,directionTicked;
+        GatewayNode.GatewayNodeBuild sender(){return reverse?target:owner;}
+        GatewayNode.GatewayNodeBuild receiver(){return reverse?owner:target;}
         float slew = 1f;                              // 012(D18):owner block 级斜率上限快照
         float rawDemand;                              // 钳位前需求(状态判定用)
         float ask;                                    // 013(D32):配额前期望
@@ -743,6 +828,8 @@ public final class BlackstartLinks {
             src = dst = null;
             rating = 30f;
             userCapacity = 30f;
+            forwardCap=reverseCap=frameCapacity=0;
+            automatic=reverse=directionTicked=false;
             slew = 1f;
             rawDemand = ask = 0f;
             grant = 1f;
@@ -909,7 +996,8 @@ public final class BlackstartLinks {
 
     // ============================================================
     // 按岛统计 facade(013/G4/D35;字段名/键/序冻结)
-    // 岛定义 = 注册表网关经 transport 链的连通分量(链双向视作连通;记录条目/离线/关断链不并岛;
+    // 标准模式岛定义 = 原生图连接 + transport 链的物理连通分量；兼容模式保留旧transport口径。
+    // 链双向视作连通;记录条目/离线/关断链不并岛;
     //          每个网关恰属一岛,含孤单网关)。
     // 岛键 = 岛内全部网关 packed pos 升序最小者(禁裸 graphId —— graph 跨 reflow 重编号)。
     // 逐区锚(ZoneKey)= 该区(原生子图)全部建筑 packed pos 升序最小者(勿用网关最小 pos)。
@@ -1071,7 +1159,16 @@ public final class BlackstartLinks {
             rootIsland[i] = -1;
         }
 
-        // 1) 并查集:仅搬运链(transport)并岛,链双向视作连通(记录/离线/关断/同网链不并岛)
+        // A native bus is already one physical component even when its gateways store no managed edge.
+        // Keep legacy compatibility bookkeeping unchanged; standard mode has one safety owner per bus.
+        if(BlackstartFusionPolicy.active()){
+            var first=new java.util.IdentityHashMap<PowerGraph,Integer>();
+            for(int i=0;i<n;i++){
+                PowerGraph graph=registry.get(i).power==null?null:registry.get(i).power.graph;
+                if(graph!=null){Integer previous=first.putIfAbsent(graph,i);if(previous!=null)ufUnion(previous,i);}
+            }
+        }
+        // 1) 并查集:搬运链(transport)双向视作连通(记录/离线/关断不并岛)
         for(int k = 0; k < linkCount; k++){
             Link L = linkScratch.get(k);
             if(!L.transport || L.target == null) continue;
@@ -1194,7 +1291,7 @@ public final class BlackstartLinks {
             for(int k = 0; k < linkCount; k++){
                 Link L = linkScratch.get(k);
                 if(!L.transport || L.target == null) continue;
-                PowerGraph dg = L.target.power == null ? null : L.target.power.graph;
+                PowerGraph dg = L.receiver().power == null ? null : L.receiver().power.graph;
                 if(dg == null) continue;
                 int so = zoneSlot(dg);
                 if(so < 0) continue;

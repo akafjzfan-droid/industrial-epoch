@@ -8,6 +8,8 @@ import mindustry.gen.Building;
 import mindustry.world.blocks.power.PowerGraph;
 import mindustry.world.blocks.power.PowerNode;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.CodingErrorAction;
+import java.nio.ByteBuffer;
 import java.util.*;
 
 /** World-scoped zone labels and remembered open native laser connections. */
@@ -33,6 +35,7 @@ public final class NativeNodeZones {
     private static String raw;
     private static boolean installed;
     private static boolean dirty;
+    private static String failure="";
     private NativeNodeZones(){}
     private static long key(int a,int b){return ((long)Math.min(a,b)<<32)|(Math.max(a,b)&0xffffffffL);}
     private static boolean host(){return Vars.net==null || !Vars.net.client();}
@@ -40,47 +43,64 @@ public final class NativeNodeZones {
         && b.power!=null && Vars.world!=null && Vars.world.build(b.pos())==b;}
     private static boolean same(Building b,int team,String block){return live(b) && b.team.id==team && b.block.name.equals(block);}
     public static boolean supported(Building b){return live(b) && NativeNodeRetrofit.adapted(b);}
-    public static boolean canManage(Building b){return supported(b) && host() && Vars.state!=null && Vars.state.isPlaying()
+    public static boolean canManage(Building b){return supported(b) && available() && host() && Vars.state!=null && Vars.state.isPlaying()
         && !Vars.state.isEditor() && (Vars.player==null || Vars.player.team()==b.team);}
     public static void install(){
         if(installed)return;installed=true;
         Events.on(EventType.ResetEvent.class,e->clear());
-        Events.on(EventType.WorldLoadEvent.class,e->{clear();refresh();});
+        Events.on(EventType.WorldLoadEvent.class,e->{clear();refresh();requireAvailable();});
         Events.run(EventType.Trigger.update,NativeNodeZones::tick);
     }
-    public static void clear(){marks.clear();opens.clear();raw=null;rules=null;dirty=false;}
+    public static void clear(){marks.clear();opens.clear();raw=null;rules=null;dirty=false;failure="";}
+    public static boolean available(){refresh();return failure.isEmpty();}
+    static void requireAvailable(){if(!available())throw new IllegalStateException("Blackstart native zone data unavailable: "+failure);}
     /** A Rules copy is not a world load: keep the identity of existing records. */
     public static void refresh(){
         Rules current=Vars.state==null?null:Vars.state.rules;
         String value=BlackstartParams.get(KEY,"");
         if(Objects.equals(raw,value)){rules=current;return;}
-        var previousMarks=new TreeMap<>(marks);var previousEdges=new TreeMap<>(opens);
-        rules=current;raw=value;marks.clear();opens.clear();
-        if(current==null || value.isEmpty() || value.length()>MAX_TEXT)return;
-        String[] rows=value.split("\n");if(rows.length==0 || !rows[0].equals("1"))return;
-        for(int i=1;i<rows.length;i++){
-            try{
+        rules=current;raw=value;
+        var nextMarks=new TreeMap<Integer,Mark>();var nextEdges=new TreeMap<Long,Edge>();
+        var seenMarks=new HashMap<Integer,String>();var seenEdges=new HashMap<Long,String>();
+        boolean pruned=false;
+        try{
+            if(value.length()>MAX_TEXT)throw new IllegalArgumentException("text limit");
+            if(current!=null && !value.isEmpty()){
+                String[] rows=value.split("\n");if(rows.length==0 || !rows[0].equals("1"))throw new IllegalArgumentException("unsupported schema");
+                for(int i=1;i<rows.length;i++){
                 String[] f=rows[i].split(",",-1);
-                if(f.length==6 && f[0].equals("N") && marks.size()<MAX_NODES){
-                    Building b=Vars.world==null?null:Vars.world.build(Integer.parseInt(f[1]));
+                if(f.length!=6)throw new IllegalArgumentException("invalid row "+i);
+                if(f[0].equals("N")){
+                    int pos=Integer.parseInt(f[1]);
                     int team=Integer.parseInt(f[2]),tier=Integer.parseInt(f[4]);
-                    if(!supported(b) || !same(b,team,f[3]) || tier<0 || tier>3 || f[5].length()>256)continue;
-                    Mark previous=previousMarks.get(b.pos());
-                    if(previous!=null && (previous.building!=b || !previous.live())){dirty=true;continue;}
-                    String name=new String(Base64.getUrlDecoder().decode(f[5]),StandardCharsets.UTF_8);
-                    if(!name.equals(cleanName(name)))continue;
-                    marks.put(b.pos(),new Mark(b,name,tier));
-                }else if(f.length==6 && f[0].equals("E") && opens.size()<MAX_EDGES){
-                    Building a=Vars.world==null?null:Vars.world.build(Integer.parseInt(f[1]));
-                    Building b=Vars.world==null?null:Vars.world.build(Integer.parseInt(f[2]));
+                    String old=seenMarks.putIfAbsent(pos,rows[i]);
+                    if(old!=null && !old.equals(rows[i]))throw new IllegalArgumentException("conflicting node at "+pos);
+                    if(seenMarks.size()>MAX_NODES || tier<0 || tier>3 || f[5].length()>256)throw new IllegalArgumentException("node bounds at "+pos);
+                    String name=StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+                        .decode(ByteBuffer.wrap(Base64.getUrlDecoder().decode(f[5]))).toString();
+                    if(!name.equals(cleanName(name)))throw new IllegalArgumentException("invalid name at "+pos);
+                    Building b=Vars.world==null?null:Vars.world.build(pos);Mark previous=marks.get(pos);
+                    if(!supported(b) || !same(b,team,f[3]) || previous!=null && (previous.building!=b || !previous.live())){pruned=true;continue;}
+                    nextMarks.put(pos,new Mark(b,name,tier));
+                }else if(f[0].equals("E")){
+                    int aPos=Integer.parseInt(f[1]),bPos=Integer.parseInt(f[2]);
                     int team=Integer.parseInt(f[3]);
-                    if(a==b || !same(a,team,f[4]) || !same(b,team,f[5]) || (!supported(a) && !supported(b)))continue;
-                    Edge previous=previousEdges.get(key(a.pos(),b.pos()));
-                    if(previous!=null && !previous.live()){dirty=true;continue;}
-                    opens.put(key(a.pos(),b.pos()),new Edge(a,b));
+                    long k=key(aPos,bPos);String old=seenEdges.putIfAbsent(k,rows[i]);
+                    if(old!=null && !old.equals(rows[i]))throw new IllegalArgumentException("conflicting edge at "+aPos);
+                    if(seenEdges.size()>MAX_EDGES || aPos==bPos)throw new IllegalArgumentException("edge bounds at "+aPos);
+                    Building a=Vars.world==null?null:Vars.world.build(aPos),b=Vars.world==null?null:Vars.world.build(bPos);
+                    Edge previous=opens.get(k);
+                    if(!same(a,team,f[4]) || !same(b,team,f[5]) || (!supported(a) && !supported(b)) || previous!=null && !previous.live()){pruned=true;continue;}
+                    nextEdges.put(k,new Edge(a,b));
+                }else throw new IllegalArgumentException("unknown row type "+i);
                 }
-            }catch(IllegalArgumentException ignored){ /* A corrupt row cannot authorize a connection. */ }
+            }
+        }catch(IllegalArgumentException | java.nio.charset.CharacterCodingException damaged){
+            // Retain the last verified live table and the exact raw tag. No later edit may
+            // replace a partially decoded table with a deceptively valid empty one.
+            failure=damaged.getMessage();arc.util.Log.warn("Blackstart native zone data unavailable: @",failure);return;
         }
+        marks.clear();marks.putAll(nextMarks);opens.clear();opens.putAll(nextEdges);dirty|=pruned;failure="";
     }
     private static boolean prune(){
         boolean a=marks.values().removeIf(m->!m.live());
@@ -128,10 +148,12 @@ public final class NativeNodeZones {
         for(Edge edge:opens.values())if(edge.live()){
             if(edge.a==node)peers.put(edge.b.pos(),false);else if(edge.b==node)peers.put(edge.a.pos(),false);
         }
+        for(Link link:EngineeringProtection.openNativeConnections(node))peers.put(link.peerPosition(),false);
         List<Link> result=new ArrayList<>();peers.forEach((pos,on)->result.add(new Link(pos,on)));return List.copyOf(result);
     }
     public static boolean setLinkClosed(Building node,int peerPosition,boolean closed){
         if(!canManage(node))return false;refresh();prune();if(dirty)persist();
+        Boolean thermal=EngineeringProtection.userSetClosed(node,peerPosition,closed);if(thermal!=null)return thermal;
         Building peer=Vars.world==null?null:Vars.world.build(peerPosition);
         if(peer==node || !live(peer) || peer.team!=node.team)return false;
         long k=key(node.pos(),peerPosition);Edge remembered=opens.get(k);
@@ -155,7 +177,7 @@ public final class NativeNodeZones {
         BlackstartLinks.markDirty();return true;
     }
     private static boolean persist(){
-        if(!host() || Vars.state==null || Vars.state.rules==null)return false;
+        if(!available() || !host() || Vars.state==null || Vars.state.rules==null)return false;
         StringBuilder text=new StringBuilder("1\n");
         for(Mark m:marks.values())if(m.live())text.append("N,").append(m.building.pos()).append(',').append(m.team).append(',')
             .append(m.block).append(',').append(m.tier).append(',').append(Base64.getUrlEncoder().withoutPadding().encodeToString(m.name.getBytes(StandardCharsets.UTF_8))).append('\n');

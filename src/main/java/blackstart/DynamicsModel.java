@@ -5,6 +5,12 @@ public final class DynamicsModel {
     public static final double NOMINAL_HZ = 50;
     private DynamicsModel() {}
 
+    /** Unloaded speed-reference recovery, in seconds; never credits electrical energy. */
+    public static double idleReferenceStep(double frequencyHz, double seconds) {
+        finite(frequencyHz,"frequencyHz");nonnegative(seconds,"seconds");
+        return NOMINAL_HZ+(frequencyHz-NOMINAL_HZ)*Math.exp(-seconds/2d);
+    }
+
     /** Inertial frequency response. Imbalance is actual injection minus actual demand/loss. */
     public static double frequencyStep(double frequencyHz, double imbalance, double basePower,
                                        double inertiaSeconds, double seconds) {

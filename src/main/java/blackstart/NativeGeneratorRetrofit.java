@@ -57,6 +57,9 @@ public final class NativeGeneratorRetrofit {
             return;
         }
         block.buildType = new NativeFactory(profile);
+        if(java.util.Set.of("combustion","steam","differential","rtg","solar","largeSolar","thermal","thorium","impact").contains(profile.device()))
+            block.addBar("power",PowerReadoutSnapshot::bar);
+        if(java.util.Set.of("combustion","steam","differential","rtg","solar","largeSolar","thermal","thorium","impact").contains(profile.device()))block.configurable=true;
     }
     public static boolean adapted(Building building){return building instanceof Adapted;}
     public static float rampFraction(Building building){
@@ -69,6 +72,21 @@ public final class NativeGeneratorRetrofit {
         NativeGenerationProfile profile = profile(building);
         return profile == null ? null : new NativeGenerationState(profile, rampFraction(building),
             BlackstartFusionPolicy.nativeEnabled(profile.device()));
+    }
+    /** Capture only already producing, valid native units before legacy bypasses are retired. */
+    static Runnable captureRunningForUnification(){
+        var running=new java.util.ArrayList<Building>();Object world=Vars.world,state=Vars.state;
+        if(Vars.net!=null&&Vars.net.client())return ()->{};
+        for(Building b:mindustry.gen.Groups.build)if(b instanceof Adapted a&&b.enabled&&!b.dead
+            &&Vars.world!=null&&Vars.world.build(b.pos())==b&&!BlackstartFusionPolicy.nativeEnabled(a.startup().profile.device())
+            &&b.getPowerProduction()>0&&Float.isFinite(b.getPowerProduction())&&resourceScale(b)>0)running.add(b);
+        return ()->{
+            if(world!=Vars.world||state!=Vars.state)return;
+            for(Building b:running)if(Vars.world.build(b.pos())==b&&b.enabled&&!b.dead&&b instanceof Adapted a
+                &&BlackstartFusionPolicy.nativeEnabled(a.startup().profile.device())&&resourceScale(b)>0){
+                Startup s=a.startup();s.progress=1;s.resumeScale=1;s.wasActive=true;s.revision=BlackstartFusionPolicy.revision(s.profile.device());s.state=Vars.state;s.world=Vars.world;
+            }
+        };
     }
     static boolean restore(Building b,float progress){
         if(!(b instanceof Adapted a) || !Float.isFinite(progress) || progress<0 || progress>1
@@ -150,14 +168,18 @@ public final class NativeGeneratorRetrofit {
             state = Vars.state;
             world = Vars.world;
         }
-        void afterConsumption(Building building){if(building.efficiency <= 0) progress = 0;}
+        void afterConsumption(Building building){if(building.efficiency <= 0&&!EngineeringStartupPower.waiting(building)) progress = 0;}
         void afterTile(Building building, float nativeOutput){
             resumeScale=1;
             if(BlackstartFusionPolicy.nativeEnabled(profile.device()) && building.enabled && !building.dead
                 && building.efficiency > 0 && nativeOutput > 0){
-                float dt = Float.isFinite(Time.delta) ? Math.max(0, Time.delta) : 0;
-                progress = profile.startupTicks() == 0 ? 1 : Math.min(1, progress + dt / profile.startupTicks());
-            }else progress = 0;
+                // A completed adaptation stays complete; policy changes only affect future growth.
+                if(progress<1){
+                    float dt = Float.isFinite(Time.delta) ? Math.max(0, Time.delta) : 0;
+                    float startupTicks = IndustrialDifficultyPolicy.effectiveStartupTicks(profile);
+                    progress = startupTicks == 0 ? 1 : Math.min(1, progress + dt / startupTicks);
+                }
+            }else if(!(EngineeringStartupPower.waiting(building)&&resourceScale(building)>0))progress = 0;
         }
         float fraction(Building building){
             if(!BlackstartFusionPolicy.nativeEnabled(profile.device())) return 1;
@@ -180,6 +202,7 @@ public final class NativeGeneratorRetrofit {
             startup = new Startup(profile);
         }
         @Override public Startup startup(){return startup;}
+        @Override public void buildConfiguration(arc.scene.ui.layout.Table table){super.buildConfiguration(table);EngineeringUi.addEntry(table,this);}
         @Override public void updateConsumption(){
             startup.beforeConsumption(this);
             super.updateConsumption();
@@ -218,6 +241,7 @@ public final class NativeGeneratorRetrofit {
             startup = new Startup(profile);
         }
         @Override public Startup startup(){return startup;}
+        @Override public void buildConfiguration(arc.scene.ui.layout.Table table){super.buildConfiguration(table);EngineeringUi.addEntry(table,this);}
         @Override public void updateConsumption(){
             startup.beforeConsumption(this);
             super.updateConsumption();
@@ -256,6 +280,7 @@ public final class NativeGeneratorRetrofit {
             startup = new Startup(profile);
         }
         @Override public Startup startup(){return startup;}
+        @Override public void buildConfiguration(arc.scene.ui.layout.Table table){super.buildConfiguration(table);EngineeringUi.addEntry(table,this);}
         @Override public void updateConsumption(){
             startup.beforeConsumption(this);
             super.updateConsumption();
@@ -294,6 +319,7 @@ public final class NativeGeneratorRetrofit {
             startup = new Startup(profile);
         }
         @Override public Startup startup(){return startup;}
+        @Override public void buildConfiguration(arc.scene.ui.layout.Table table){super.buildConfiguration(table);EngineeringUi.addEntry(table,this);}
         @Override public void updateConsumption(){
             startup.beforeConsumption(this);
             super.updateConsumption();
@@ -332,6 +358,7 @@ public final class NativeGeneratorRetrofit {
             startup = new Startup(profile);
         }
         @Override public Startup startup(){return startup;}
+        @Override public void buildConfiguration(arc.scene.ui.layout.Table table){super.buildConfiguration(table);EngineeringUi.addEntry(table,this);}
         @Override public void updateConsumption(){
             startup.beforeConsumption(this);
             super.updateConsumption();
@@ -371,6 +398,7 @@ public final class NativeGeneratorRetrofit {
             startup = new Startup(profile);
         }
         @Override public Startup startup(){return startup;}
+        @Override public void buildConfiguration(arc.scene.ui.layout.Table table){super.buildConfiguration(table);EngineeringUi.addEntry(table,this);}
         @Override public void updateConsumption(){
             startup.beforeConsumption(this);
             super.updateConsumption();
@@ -409,6 +437,7 @@ public final class NativeGeneratorRetrofit {
             startup = new Startup(profile);
         }
         @Override public Startup startup(){return startup;}
+        @Override public void buildConfiguration(arc.scene.ui.layout.Table table){super.buildConfiguration(table);EngineeringUi.addEntry(table,this);}
         @Override public void updateConsumption(){
             startup.beforeConsumption(this);
             super.updateConsumption();

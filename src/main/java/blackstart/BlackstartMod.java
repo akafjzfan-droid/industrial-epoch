@@ -23,12 +23,21 @@ import java.util.Arrays;
 public class BlackstartMod extends Mod {
 
     public BlackstartMod() {
-        Log.info("[blackstart] 载入(现实电力 · 桥版本)");
+        Log.info("[blackstart] 已载入工业纪元");
     }
 
     @Override
     public void init() {
+        blackstart.industry.IndustrialPowerPort.install();
+        IndustrialDifficultyPolicy.install();
+        PlanetIndustrialPolicy.install();
+        IndustrialDifficultyDefaults.install();
+        IndustrialDifficultyMapUi.install();
+        IndustrialDifficultyPlanetUi.install();
+        LinkRangePolicy.install();
         NativeGeneratorRetrofit.install();
+        EngineeringGrid.install();
+        RealisticLineDamage.install();
         NativeNodeRetrofit.install();
         NativeNodeZones.install();
         EngineeringFlowLimits.install();
@@ -52,6 +61,8 @@ public class BlackstartMod extends Mod {
     @Override
     public void loadContent() {
         BlackstartBlocks.load();
+        blackstart.industry.IndustrialContent.load();
+        blackstart.campaign.BlackstartCampaign.install();
     }
 
     @Override
@@ -79,18 +90,18 @@ public class BlackstartMod extends Mod {
         handler.register("bs-blackbox", "", BlackstartText.get("blackstart.blackbox.command", "View and copy the local event blackbox"), blackbox);
         // 先落成显式 Cons<String[]> 变量再传入:避免 lambda 内联时与其它函数式接口重载产生歧义。
         Cons<String[]> runner = args -> printGatewayStatus();
-        handler.register("bs-status", "", "S1 探针:打印网关节点连线与电力图状态", runner);
+        handler.register("bs-status", "", "查看网关连线和供电情况。", runner);
 
         // S1b 增补:现场翻字段命令,避免为改一个 boolean 反复重编译重装。
         Cons<String[]> setter = args -> setGatewayFlag(args);
-        handler.register("bs-set", "<字段> <true|false>", "S1 探针:翻转网关旗标", setter);
+        handler.register("bs-set", "<字段> <true|false>", "切换网关选项。", setter);
 
         // ---- S3 载体探针(自管链路 modLinks;power.links 只作只读对照)----
         Cons<String[]> dumper = args -> printGatewayDump();
-        handler.register("bs-dump", "", "S3 探针:打印网关自管链路/rev/config 与原生 links 对照", dumper);
+        handler.register("bs-dump", "", "对照网关设置与实际连线。", dumper);
 
         Cons<String[]> snapper = args -> printGatewaySnapshot();
-        handler.register("bs-snap", "", "S3 探针:全图网关状态指纹(modlinks 排序后稳定 hash)", snapper);
+        handler.register("bs-snap", "", "比较全图的网关状态。", snapper);
 
         // 参数串每个 token 必须包 <...> 或 [...] —— 裸 token 会让 Command$Command 构造器在
         // register() 这一刻直接抛 IllegalArgumentException("Malformed param ..."),模块加载失败;
@@ -100,44 +111,44 @@ public class BlackstartMod extends Mod {
         // 引擎 fewArguments 提前拦截,只发玩家聊天、不进日志,自动化测试在无头日志里抓不到(verify:probes#0)。
         // >5 个实参仍由引擎 manyArguments 拦(接受)。bs-set 的 <字段> <true|false> 保持原样。
         Cons<String[]> linker = args -> linkGateway(args);
-        handler.register("bs-link", "[x1] [y1] [x2] [y2] [add|del]", "S3 探针:对网关增/删一条自管链路", linker);
+        handler.register("bs-link", "[x1] [y1] [x2] [y2] [add|del]", "连接或断开一条网关线路。", linker);
 
         // T1(I1)追加:`bs-view` 电网视图开关(全量/仅模组/关)。参数串全可选 [](理由同上 bs-link);
         // 用法行由 BlackstartView.command 自己打(缺参时 runner 仍必达,用法行进日志)。
         // 既有五条注册语句一字未动,本条只追加在末尾。
         Cons<String[]> viewer = args -> BlackstartView.command(args);
-        handler.register("bs-view", "[on|off|only|debug|rescan|island|hover|badges|events|others|lowfx|readout|preview] [on|off]", "T1 探针:电网视图开关(全量/仅模组/关)", viewer);
+        handler.register("bs-view", "[on|off|only|debug|rescan|island|hover|badges|events|others|lowfx|readout|preview] [on|off]", "切换电网视图。", viewer);
 
         // T2(G3,012)追加:链路调参 / 开断探针。参数串照 bs-link 全可选 [](客户端缺参也必达 handler,
         // 用法行进日志);server 端同一套 handler 在 registerServerCommands 再注册一次(无头服务端无 Vars.ui)。
         Cons<String[]> tuner = args -> handleBsTune(args);
-        handler.register("bs-tune", "[键] [值]", "T2 探针:链路参数调校(rate/loss/settle/sto)", tuner);
+        handler.register("bs-tune", "[键] [值]", "调整线路容量、损耗等设置。", tuner);
 
         Cons<String[]> opener = args -> handleBsOpen(args);
-        handler.register("bs-open", "[x1] [y1] [x2] [y2] [open|close]", "T2 探针:链路开断位(close=分闸/F=0, open=复通爬坡)", opener);
+        handler.register("bs-open", "[x1] [y1] [x2] [y2] [open|close]", "断开线路或逐步恢复供电。", opener);
 
         // T2(G4,013)追加:档序 / 配额探针。参数串照 bs-link 全可选 [](客户端缺参也必达 handler,
         // 用法行进日志);token 内不得含空格(Arc CommandHandler 按空格 split 后逐 token 校验 [ ])。
         // server 端同一套 handler 在 registerServerCommands 再注册一次。
         Cons<String[]> tierer = args -> handleBsTier(args);
-        handler.register("bs-tier", "[x1] [y1] [x2] [y2] [1|2|3]", "T2 探针:置链路档序 tier(1 低 3 高)", tierer);
+        handler.register("bs-tier", "[x1] [y1] [x2] [y2] [1|2|3]", "设置线路优先级，1 为低，3 为高。", tierer);
 
         Cons<String[]> granter = args -> handleBsGrant(args);
-        handler.register("bs-grant", "[x1] [y1] [x2] [y2] [0..1]", "T2 探针:置链路配额 grant(0–1)", granter);
+        handler.register("bs-grant", "[x1] [y1] [x2] [y2] [0..1]", "设置线路可分配的供电比例（0 至 1）。", granter);
 
         // T4(014)追加:岛/区分类与岛状态全量 dump。参数串 ""(无参,照 bs-dump 先例);
         // 命令层只调用 SafetyNet.dump(),逻辑在内核;server 端同一套在 registerServerCommands 再注册。
         Cons<String[]> zoner = args -> SafetyNet.dump();
-        handler.register("bs-zones", "", "T4 探针:全量 dump 岛/区分类与岛状态", zoner);
+        handler.register("bs-zones", "", "查看各独立电网和分区的运行状态。", zoner);
 
         // T3 016:全可选形态,缺参必达共享 handler。
         Cons<String[]> protector = args -> handleBsProt(args);
-        handler.register("bs-prot", "[open|close|tier] [x] [y] [v]", "保护装置:dump / open|close x y / tier x y v", protector);
+        handler.register("bs-prot", "[open|close|tier] [x] [y] [v]", "查看或操作指定位置的保护装置。", protector);
 
         // M7(契约玩家层)追加:区域覆盖便捷入口面板。参数串 ""(无参,照 bs-zones 先例);
         // 逻辑/守卫在 BlackstartPanels.showZones(headless / 无 UI 早退);只读门 = SafetyNet 公开面。
         Cons<String[]> zonePanel = args -> BlackstartPanels.showZones();
-        handler.register("bs-zone-panel", "", "区域调度:列出岛/区档位与状态,可手动写四档", zonePanel);
+        handler.register("bs-zone-panel", "", "查看分区供电情况或切换调度档位。", zonePanel);
     }
 
     /**
@@ -153,6 +164,13 @@ public class BlackstartMod extends Mod {
      */
     @Override
     public void registerServerCommands(CommandHandler handler) {
+        Cons<String[]> industryMap=args->{
+            try{blackstart.industry.IndustrialDemo.writeMap(new arc.files.Fi(args[0]));Log.info(String.format(java.util.Locale.ROOT,blackstart.industry.IndustrialContent.text("industry.map.exported"),args[0]));}
+            catch(RuntimeException failure){Log.err(String.format(java.util.Locale.ROOT,blackstart.industry.IndustrialContent.text("industry.map.rejected"),failure.getMessage()));}
+        };
+        handler.register("bs-industry-map","<path>",blackstart.industry.IndustrialContent.text("industry.map.command"),industryMap);
+        Cons<String[]> difficulty = IndustrialDifficultyPolicy::command;
+        handler.register("bs-power-level", "[status|easy|standard|custom] [scale]", "Industrial realism: current world profile; host-only", difficulty);
         Cons<String[]> labSmoke = args -> {
             if(args.length < 1){
                 emit("[bs-lab] 用法: bs-lab-smoke <jsonPath> [case] [seq]");
@@ -160,26 +178,26 @@ public class BlackstartMod extends Mod {
             }
             BlackstartLab.smoke(args[0], args.length > 1 ? args[1] : null, args.length > 2 ? args[2] : null);
         };
-        handler.register("bs-lab-smoke", "<jsonPath> [case] [seq]", "S0 装具:采集运行时事实并写 JSON", labSmoke);
+        handler.register("bs-lab-smoke", "<jsonPath> [case] [seq]", "导出当前运行状态。", labSmoke);
 
         // I4(T5-I0)追加:事件环导出 / 参数写入门 / 装具自测(纯数据,无头路径)。
         Cons<String[]> labEvents = args -> {
             if(args.length < 1){ emit("[bs-lab] 用法: bs-lab-events <jsonPath>"); return; }
             BlackstartLab.events(args[0]);
         };
-        handler.register("bs-lab-events", "<jsonPath>", "I4 装具:导出事件环 JSON", labEvents);
+        handler.register("bs-lab-events", "<jsonPath>", "导出近期电网事件。", labEvents);
 
         Cons<String[]> labSetparam = args -> {
             if(args.length < 2){ emit("[bs-lab] 用法: bs-lab-setparam <key> <value>"); return; }
             BlackstartLab.setParam(args[0], args[1]);
         };
-        handler.register("bs-lab-setparam", "<key> <value>", "I4 装具:写 rules.tags 参数(BlackstartParams.set)", labSetparam);
+        handler.register("bs-lab-setparam", "<key> <value>", "更改当前世界的电网设置。", labSetparam);
 
         Cons<String[]> labEvtest = args -> {
             if(args.length < 1){ emit("[bs-lab] 用法: bs-lab-evtest <jsonPath>"); return; }
             BlackstartLab.evtest(args[0]);
         };
-        handler.register("bs-lab-evtest", "<jsonPath>", "I4 装具:事件环 push/去抖自测并导出", labEvtest);
+        handler.register("bs-lab-evtest", "<jsonPath>", "检查并导出电网事件记录。", labEvtest);
 
         // T2(G0+G1)追加:链路验收装具(无头服务端唯一入口;ops: build / link / probe)。
         // 参数串照 server 惯例用必选 <> + 可选 [](服务端控制台不受客户端 fewArguments 聊天拦截影响)。
@@ -190,35 +208,35 @@ public class BlackstartMod extends Mod {
             }
             BlackstartLab.t2(args);
         };
-        handler.register("bs-lab-t2", "<op> [a] [b] [c] [d]", "T2 装具:链路验收(build/link/probe)", labT2);
+        handler.register("bs-lab-t2", "<op> [a] [b] [c] [d]", "建立检查用的电路、调整连线或查看读数。", labT2);
 
         // 018:新装具入口必须在无头服务端注册;判据/格式均在 Lab,此处只转调。
         Cons<String[]> labTie = args -> BlackstartLab.tie(args);
-        handler.register("bs-lab-tie", "<x1> <y1> <x2> <y2>", "018 装具:两点岛态并网窗口探针", labTie);
+        handler.register("bs-lab-tie", "<x1> <y1> <x2> <y2>", "检查两个独立电网的并网条件。", labTie);
 
         // T2(G3,012)追加:与客户端同源的两条链路探针(无头服务端唯一可达面)。
         // handler 逻辑共用(handleBsTune / handleBsOpen),不复制;参数串全可选 [] 与 client 端一致。
         Cons<String[]> tunerS = args -> handleBsTune(args);
-        handler.register("bs-tune", "[键] [值]", "T2 探针:链路参数调校(rate/loss/settle/sto)", tunerS);
+        handler.register("bs-tune", "[键] [值]", "调整线路容量、损耗等设置。", tunerS);
 
         Cons<String[]> openerS = args -> handleBsOpen(args);
-        handler.register("bs-open", "[x1] [y1] [x2] [y2] [open|close]", "T2 探针:链路开断位(close=分闸/F=0, open=复通爬坡)", openerS);
+        handler.register("bs-open", "[x1] [y1] [x2] [y2] [open|close]", "断开线路或逐步恢复供电。", openerS);
 
         // T2(G4,013)追加:与客户端同源的两条档序/配额探针(无头服务端唯一可达面)。
         // handler 逻辑共用(handleBsTier / handleBsGrant),不复制;参数串全可选 [] 与 client 端一致。
         Cons<String[]> tiererS = args -> handleBsTier(args);
-        handler.register("bs-tier", "[x1] [y1] [x2] [y2] [1|2|3]", "T2 探针:置链路档序 tier(1 低 3 高)", tiererS);
+        handler.register("bs-tier", "[x1] [y1] [x2] [y2] [1|2|3]", "设置线路优先级，1 为低，3 为高。", tiererS);
 
         Cons<String[]> granterS = args -> handleBsGrant(args);
-        handler.register("bs-grant", "[x1] [y1] [x2] [y2] [0..1]", "T2 探针:置链路配额 grant(0–1)", granterS);
+        handler.register("bs-grant", "[x1] [y1] [x2] [y2] [0..1]", "设置线路可分配的供电比例（0 至 1）。", granterS);
 
         // T4(014)追加:与客户端同源的岛/区 dump 探针(无头服务端唯一可达面)。
         // handler 逻辑共用(SafetyNet.dump),不复制;参数串 "" 与 client 端一致。
         Cons<String[]> zonerS = args -> SafetyNet.dump();
-        handler.register("bs-zones", "", "T4 探针:全量 dump 岛/区分类与岛状态", zonerS);
+        handler.register("bs-zones", "", "查看各独立电网和分区的运行状态。", zonerS);
 
         Cons<String[]> protectorS = args -> handleBsProt(args);
-        handler.register("bs-prot", "[open|close|tier] [x] [y] [v]", "保护装置:dump / open|close x y / tier x y v", protectorS);
+        handler.register("bs-prot", "[open|close|tier] [x] [y] [v]", "查看或操作指定位置的保护装置。", protectorS);
     }
 
     /**

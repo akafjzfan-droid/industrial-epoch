@@ -30,6 +30,18 @@ public final class NativeNodeRetrofit {
     }
     private static final class NodeBuild extends PowerNode.PowerNodeBuild{
         NodeBuild(PowerNode node){node.super();}
-        @Override public void buildConfiguration(Table table){super.buildConfiguration(table);NativeZoneUi.addEntry(table,this);}
+        @Override public void configured(mindustry.gen.Unit player,Object value){
+            if(value instanceof Integer position){
+                Building peer=mindustry.Vars.world==null?null:mindustry.Vars.world.build(position);
+                if(peer!=null&&!power.links.contains(position)&&RealisticLineDamage.blocked(this,peer,false))return;
+            }else if(value instanceof arc.math.geom.Point2[] points){
+                var kept=new java.util.ArrayList<arc.math.geom.Point2>();
+                for(var point:points){Building peer=mindustry.Vars.world==null?null:mindustry.Vars.world.build(tileX()+point.x,tileY()+point.y);
+                    if(peer==null||!RealisticLineDamage.blocked(this,peer,false))kept.add(point);}
+                value=kept.toArray(arc.math.geom.Point2[]::new);
+            }
+            super.configured(player,value);
+        }
+        @Override public void buildConfiguration(Table table){super.buildConfiguration(table);NativeZoneUi.addEntry(table,this);EngineeringUi.addEntry(table,this);}
     }
 }

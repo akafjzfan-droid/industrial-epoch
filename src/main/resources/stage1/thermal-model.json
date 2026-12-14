@@ -1,0 +1,83 @@
+{
+  "revision": 1,
+  "profiles": [
+    "engineering",
+    "realistic"
+  ],
+  "medium": "ordinary-water",
+  "inlet": "1 native water LU = 1 kg of water entering at 20 C, 100 kPa absolute, h=84.01 kJ/kg",
+  "electricalBoundary": "1 GE at the battery terminal = 1 kJ",
+  "supportedSaturationPoints": [
+    {
+      "absoluteKPa": 100,
+      "celsius": 99.606,
+      "liquidH": 417.5,
+      "vapourH": 2674.9,
+      "liquidS": 1.3028,
+      "vapourS": 7.3588
+    },
+    {
+      "absoluteKPa": 200,
+      "celsius": 120.21,
+      "liquidH": 504.7,
+      "vapourH": 2706.2,
+      "liquidS": 1.5302,
+      "vapourS": 7.1269
+    }
+  ],
+  "interpolation": "only quality 0..1 at each fixed saturation section; no pressure or temperature interpolation",
+  "efficiencyDesign": {
+    "pump": 0.75,
+    "expander": 0.8,
+    "generator": 0.9
+  },
+  "physicalFuelAdmission": {
+    "purifiedFuelGas": "unqualified: no assayed composition or batch mass",
+    "lightOil": "unqualified crude fraction",
+    "heavyOil": "unqualified crude fraction",
+    "hydrogen": "unqualified game LU has no hydrogen mass specification; unavailable at this terminal"
+  },
+  "standardBudgetOnly": {
+    "units": "game GE, never kJ or a heat of combustion",
+    "perLU": {
+      "fuelGas": 100,
+      "lightOil": 400,
+      "heavyOil": 320,
+      "hydrogen": 100,
+      "steam": 20
+    },
+    "fixedCycles": [
+      {
+        "route": "R22 > R24 > legacy dynamo",
+        "debitGE": 640,
+        "maxCreditGE": 160,
+        "maxNetGE": -480
+      },
+      {
+        "route": "R14 cleaned gas heat > dynamo",
+        "fuelInputGE": 1200,
+        "maxCreditGE": 960,
+        "maxNetGE": -240
+      },
+      {
+        "route": "R15 tar heat > dynamo",
+        "fuelInputGE": 1440,
+        "maxCreditGE": 960,
+        "maxNetGE": -480
+      },
+      {
+        "route": "combustion engine each running second",
+        "fuelInputGE": 400,
+        "grossGE": 300,
+        "auxGE": 15,
+        "netToGridGE": 285,
+        "energyDeficitGE": 115,
+        "additionalStarterGE": 20
+      }
+    ]
+  },
+  "sources": [
+    "https://www.nist.gov/system/files/documents/srd/NISTIR5078-Tab2.pdf",
+    "https://www.nist.gov/system/files/documents/srd/NISTIR5078-Tab3.pdf"
+  ]
+}

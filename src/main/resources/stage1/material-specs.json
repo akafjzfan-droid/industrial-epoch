@@ -1,0 +1,984 @@
+{
+  "format": 1,
+  "specRevision": 1,
+  "scope": "G03 dry binary solids / V16; mass is mineral-phase mass, not elemental iron assay.",
+  "modelBasis": "Author-declared dry magnetite Fe3O4 and quartz SiO2 reference parcels on isolated maps. The grades and recovery endpoints are fictional specifications, not surveyed geologic ore data.",
+  "sources": [
+    {
+      "title": "US EPA, AP-42 section 11.23, Taconite Ore Processing",
+      "url": "https://www.epa.gov/sites/default/files/2020-10/documents/c11s23.pdf",
+      "supports": "Physical beneficiation of liberated magnetic mineral particles yields concentrate and tailings; does not establish this apparatus, grade, recovery or energy."
+    }
+  ],
+  "units": {
+    "mass": "integer mg dry solid",
+    "energy": "game GE at the power port",
+    "elapsed": "effective seconds at full demand",
+    "inventory": "indivisible fixed-spec packages; unspecified native item units and LU have no kilogram conversion"
+  },
+  "bounds": {
+    "lotMassMinMg": 1,
+    "lotMassMaxMg": 1000000000,
+    "split": "both nonempty; require proportional phase masses exactly integral in mg; otherwise reject with original contents intact",
+    "combine": "add each phase once and reject totals out of bounds",
+    "precision": "no rounding pool; all legal splits reverse exactly, arbitrary split order does not change grade"
+  },
+  "packages": {
+    "magnetite-low": {
+      "massMg": 5000000,
+      "magnetiteMg": 1750000,
+      "quartzMg": 3250000,
+      "role": "finite feed"
+    },
+    "magnetite-high": {
+      "massMg": 5000000,
+      "magnetiteMg": 3250000,
+      "quartzMg": 1750000,
+      "role": "finite feed"
+    },
+    "magnetic-concentrate": {
+      "massMg": 1000000,
+      "magnetiteMg": 800000,
+      "quartzMg": 200000,
+      "role": "concentrate or construction material"
+    },
+    "siliceous-tailings": {
+      "massMg": 1000000,
+      "magnetiteMg": 50000,
+      "quartzMg": 950000,
+      "role": "tailings or construction material"
+    }
+  },
+  "bench": {
+    "authority": "server or single-player",
+    "cost": {
+      "copper": 24,
+      "lead": 12
+    },
+    "maxPerItem": 80,
+    "energyGEPer5kg": 24,
+    "maxPowerGEPerSecond": 12,
+    "in": "fixed-content raw packages from separately authored finite seams, allowed through ordinary belts and cores by ID",
+    "out": "remove complete paid inputs once; both outputs commit together; insufficient outlet space retains paid state",
+    "balance": "solve total mass and magnetite mass for the integer count of each output package; quartz closes by difference",
+    "environment": "dry, already-liberated binary feed, no modeled water, air intake, reagents, additives, dust or reaction gas; this ideal boundary does not predict plant emissions or heat",
+    "consumer": "mineral-gabion contains two 1 kg packages of each output, plus one native copper fastening item whose mass is unspecified. Native construction cost; no chemical conversion or qualified material refunds from processing.",
+    "modes": {
+      "easy": "unavailable; uses standard R0 elsewhere",
+      "standard": "unavailable; R0 commodity identities only",
+      "engineering": "single qualified discrete grade per paid operation",
+      "realistic": "one package of each grade blended when both are present; independently balanced measured mineral phases, no unmetered conversions"
+    }
+  },
+  "legacyGroups": {
+    "ore": "Deposit or commodity is identifiable. Mineral fraction, bound water and dry mass per item are not encoded.",
+    "salt": "Chemical commodity identity is known. Dry purity, moisture or solution concentration and package mass are absent.",
+    "metal": "Metal or solid commodity identity is known. Assay, alloy or impurity fractions and mass per piece are absent.",
+    "fuel": "Product stream label is known. A hydrocarbon cut is not a pure compound. Composition, water content, physical mass per LU/item and gas reference state are not recorded in this stream.",
+    "oily-water": "Oily wastewater identity is retained. Dissolved and dispersed hydrocarbon loads, water fraction and mass per LU are unknown.",
+    "alkaline-liquor": "Alkali-rich wastewater identity is retained. Dissolved alkali, solids, water fraction and mass per LU are unknown.",
+    "chloride-water": "Chloride wastewater identity is retained. Salt loading, water fraction and mass per LU are unknown.",
+    "water-steam": "Native LU carries the fluid identity, not dry mineral material or a state-qualified parcel. The dedicated sealed thermal apparatus has its own bounded model.",
+    "waste": "Only waste stream identity survives. No component mass, alloy or contamination assay may be inferred from a mixed or processed residue.",
+    "manufactured": "Standard construction/product counts retain their labels; component masses and process losses are unspecified."
+  },
+  "stageMaterials": {
+    "iron_ore": {
+      "identity": "铁矿石",
+      "unit": "items",
+      "group": "ore",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "bauxite": {
+      "identity": "铝土矿",
+      "unit": "items",
+      "group": "ore",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "clay": {
+      "identity": "黏土",
+      "unit": "items",
+      "group": "ore",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "sand": {
+      "identity": "沙",
+      "unit": "items",
+      "group": "ore",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "limestone": {
+      "identity": "石灰石",
+      "unit": "items",
+      "group": "ore",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "gypsum": {
+      "identity": "石膏",
+      "unit": "items",
+      "group": "ore",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "cryolite": {
+      "identity": "冰晶石矿料",
+      "unit": "items",
+      "group": "ore",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "salt": {
+      "identity": "盐矿料",
+      "unit": "items",
+      "group": "salt",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "soda_ash": {
+      "identity": "天然碱矿料",
+      "unit": "items",
+      "group": "salt",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "lime": {
+      "identity": "石灰",
+      "unit": "items",
+      "group": "salt",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "caustic": {
+      "identity": "氢氧化钠工艺液",
+      "unit": "LU",
+      "group": "salt",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "bleaching_salt": {
+      "identity": "含氯处理剂",
+      "unit": "items",
+      "group": "salt",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "copper": {
+      "identity": "原版铜",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "lead": {
+      "identity": "原版铅",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "graphite": {
+      "identity": "石墨",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "silicon": {
+      "identity": "硅",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "pig_iron": {
+      "identity": "生铁锭",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "steel": {
+      "identity": "钢材",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "castings": {
+      "identity": "铸件",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "plate": {
+      "identity": "钢板",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "wire": {
+      "identity": "铜导线",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "gear": {
+      "identity": "传动件",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "steel_scrap": {
+      "identity": "分类废钢",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "copper_scrap": {
+      "identity": "分类废铜",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "aluminium": {
+      "identity": "铝材",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "alumina": {
+      "identity": "氧化铝",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "carbon_anode": {
+      "identity": "碳质阳极",
+      "unit": "items",
+      "group": "metal",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "oil": {
+      "identity": "原版石油",
+      "unit": "LU",
+      "group": "fuel",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "light_oil": {
+      "identity": "轻质燃油",
+      "unit": "LU",
+      "group": "fuel",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "heavy_oil": {
+      "identity": "重质燃油",
+      "unit": "LU",
+      "group": "fuel",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "tar": {
+      "identity": "焦油",
+      "unit": "LU",
+      "group": "fuel",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "lubricant": {
+      "identity": "润滑油",
+      "unit": "LU",
+      "group": "fuel",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "fuel_gas": {
+      "identity": "净化燃料气",
+      "unit": "LU",
+      "group": "fuel",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "hydrogen": {
+      "identity": "氢气",
+      "unit": "LU",
+      "group": "fuel",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "chlorine": {
+      "identity": "氯气",
+      "unit": "LU",
+      "group": "fuel",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "coal": {
+      "identity": "煤",
+      "unit": "items",
+      "group": "fuel",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "coke": {
+      "identity": "焦炭",
+      "unit": "items",
+      "group": "fuel",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "oily_water": {
+      "identity": "含油废水",
+      "unit": "LU",
+      "group": "oily-water",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "alkaline_liquor": {
+      "identity": "碱性回收液",
+      "unit": "LU",
+      "group": "alkaline-liquor",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "chloride_water": {
+      "identity": "含氯废水",
+      "unit": "LU",
+      "group": "chloride-water",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "water": {
+      "identity": "普通水",
+      "unit": "LU",
+      "group": "water-steam",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "feedwater": {
+      "identity": "处理水",
+      "unit": "LU",
+      "group": "water-steam",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "steam": {
+      "identity": "工艺蒸汽",
+      "unit": "LU",
+      "group": "water-steam",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "industrial_coolant": {
+      "identity": "工业冷却水",
+      "unit": "LU",
+      "group": "water-steam",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "slag": {
+      "identity": "炉渣",
+      "unit": "items",
+      "group": "waste",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "carbon_residue": {
+      "identity": "含碳残渣",
+      "unit": "items",
+      "group": "waste",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "metal_offcut": {
+      "identity": "旧混合边角料",
+      "unit": "items",
+      "group": "waste",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "red_mud": {
+      "identity": "赤泥",
+      "unit": "items",
+      "group": "waste",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "treatment_residue": {
+      "identity": "处理残渣",
+      "unit": "items",
+      "group": "waste",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "metaglass": {
+      "identity": "钢化玻璃",
+      "unit": "items",
+      "group": "manufactured",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "brick": {
+      "identity": "砖材",
+      "unit": "items",
+      "group": "manufactured",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "parts": {
+      "identity": "初级机械件",
+      "unit": "items",
+      "group": "manufactured",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "electrical_kit": {
+      "identity": "首电组件",
+      "unit": "items",
+      "group": "manufactured",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "motor_winding": {
+      "identity": "电机绕组",
+      "unit": "items",
+      "group": "manufactured",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "motor": {
+      "identity": "初级电机",
+      "unit": "items",
+      "group": "manufactured",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "ceramic": {
+      "identity": "瓷绝缘件",
+      "unit": "items",
+      "group": "manufactured",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "refractory": {
+      "identity": "耐火砖",
+      "unit": "items",
+      "group": "manufactured",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "aggregate": {
+      "identity": "分级骨料",
+      "unit": "items",
+      "group": "manufactured",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "clinker": {
+      "identity": "水泥熟料",
+      "unit": "items",
+      "group": "manufactured",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "cement": {
+      "identity": "水泥",
+      "unit": "items",
+      "group": "manufactured",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "glass": {
+      "identity": "工业玻璃",
+      "unit": "items",
+      "group": "manufactured",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "power_motor": {
+      "identity": "工业电机",
+      "unit": "items",
+      "group": "manufactured",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    },
+    "engine": {
+      "identity": "工业发动机",
+      "unit": "items",
+      "group": "manufactured",
+      "componentMassMg": null,
+      "qualifiesAsBenchFeed": false
+    }
+  },
+  "stageRecipes": {
+    "R01": {
+      "equipment": "wireworks",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "copper"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R02": {
+      "equipment": "ceramic_kiln",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "clay",
+        "coal",
+        "sand"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R03": {
+      "equipment": "winder_existing",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "ceramic",
+        "wire"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R04": {
+      "equipment": "roller",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "steel"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R05": {
+      "equipment": "gearworks",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "steel"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R06": {
+      "equipment": "remelter",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "coal",
+        "steel_scrap"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R07": {
+      "equipment": "crusher",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "limestone"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R08": {
+      "equipment": "limekiln",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "coal",
+        "limestone"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R09": {
+      "equipment": "refractory_kiln",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "bauxite",
+        "clay",
+        "coal"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R10": {
+      "equipment": "cement_kiln",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "clay",
+        "coal",
+        "limestone"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R11": {
+      "equipment": "cement_mill",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "clinker",
+        "gypsum"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R12": {
+      "equipment": "glassworks",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "coal",
+        "lime",
+        "sand",
+        "soda_ash"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R13": {
+      "equipment": "cokery",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "coal"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R14": {
+      "equipment": "gas_boiler",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "feedwater",
+        "fuel_gas"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R15": {
+      "equipment": "tar_burner",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "feedwater",
+        "tar"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R16": {
+      "equipment": "blast_furnace",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "coke",
+        "iron_ore",
+        "lime"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R17": {
+      "equipment": "open_hearth",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "fuel_gas",
+        "lime",
+        "pig_iron",
+        "steel_scrap"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R18": {
+      "equipment": "open_hearth",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "fuel_gas",
+        "lime",
+        "pig_iron"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R19": {
+      "equipment": "refinery",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "coal",
+        "oil"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R20": {
+      "equipment": "engineworks",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "gear",
+        "lubricant",
+        "parts",
+        "plate",
+        "water"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R21": {
+      "equipment": "lubricated_gearworks",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "lubricant",
+        "steel",
+        "water"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R22": {
+      "equipment": "chloralkali",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "salt",
+        "water"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R23": {
+      "equipment": "gas_treatment",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "chlorine",
+        "lime",
+        "water"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R24": {
+      "equipment": "hydrogen_burner",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "feedwater",
+        "hydrogen"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R25": {
+      "equipment": "alumina_refinery",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "bauxite",
+        "caustic",
+        "water"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R26": {
+      "equipment": "anodeworks",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "coke",
+        "tar"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R27": {
+      "equipment": "aluminium_smelter",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "alumina",
+        "carbon_anode",
+        "cryolite"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R28": {
+      "equipment": "motorworks",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "aluminium",
+        "ceramic",
+        "gear",
+        "parts",
+        "wire"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R29": {
+      "equipment": "recovery",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "copper_scrap"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R30": {
+      "equipment": "recovery",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "slag"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R31A": {
+      "equipment": "water_treatment",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "oily_water"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R31B": {
+      "equipment": "water_treatment",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "alkaline_liquor",
+        "lime"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R31C": {
+      "equipment": "water_treatment",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "chloride_water"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R31D": {
+      "equipment": "water_treatment",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "bleaching_salt",
+        "water"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R32": {
+      "equipment": "waste_stabilizer",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "cement",
+        "red_mud"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R33": {
+      "equipment": "wireworks",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "copper"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    },
+    "R34": {
+      "equipment": "motor_existing",
+      "standard": "R0 game units",
+      "easy": "same R0 as standard",
+      "engineeringMaterialClosure": "unqualified",
+      "realisticMaterialClosure": "unqualified",
+      "requiredInputs": [
+        "motor_winding",
+        "parts"
+      ],
+      "reason": "At least one ordinary feed lacks a physical mass, assay or modeled environment. These standard recipes have no certified mineral IO bridge."
+    }
+  },
+  "elementBalance": "Conserve Fe3O4 and SiO2 separately. With fixed mineral formula units this conserves Fe, Si and O. No separation reaction or enrichment through splitting; independent element mass audit supplied with lane evidence."
+}

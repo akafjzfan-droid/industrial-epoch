@@ -16,12 +16,12 @@ public final class BlackstartFusionPolicy {
 
     public static boolean active(){
         return Vars.state != null && Vars.state.rules != null && !Vars.state.rules.editor
-            && "standard".equals(BlackstartParams.get(MODE_KEY, "standard"));
+            && (PlanetIndustrialPolicy.enforced()||IndustrialDifficultyPolicy.unifiedFusion()||"standard".equals(BlackstartParams.get(MODE_KEY, "standard")));
     }
 
     public static boolean nativeEnabled(String device){
         return known(device) && active()
-            && "true".equals(BlackstartParams.get(NATIVE_PREFIX + device, "true"));
+            && (PlanetIndustrialPolicy.enforced()||IndustrialDifficultyPolicy.unifiedFusion()||"true".equals(BlackstartParams.get(NATIVE_PREFIX + device, "true")));
     }
 
     public static boolean setMode(String mode){

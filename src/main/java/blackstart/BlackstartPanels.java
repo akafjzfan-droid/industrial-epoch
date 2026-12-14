@@ -33,30 +33,16 @@ public final class BlackstartPanels {
                 BlackstartFusionPolicy.active()?"Standard":"Compatibility")).wrap().left().row();
         content.label(()->canEditNativeFusion()?BlackstartText.get("blackstart.nativeFusion.host","Host settings · saved with this world")
             :BlackstartText.get("blackstart.nativeFusion.readonly","Read-only · only the host can change settings during play; editor uses compatibility")).wrap().left().padBottom(10).row();
-        Table modes=new Table();
-        for(String mode:new String[]{"standard","compat"}){
-            TextButton button=modes.button(BlackstartText.get("blackstart.nativeFusion."+mode,mode),()->{
-                if(canEditNativeFusion())BlackstartFusionPolicy.setMode(mode);
-            }).growX().minHeight(40).get();
-            button.getLabel().setWrap(true);modes.row();
-            button.update(()->button.setDisabled(!canEditNativeFusion()
-                || BlackstartFusionPolicy.active()==mode.equals("standard")));
-        }
-        content.add(modes).left().padBottom(12).row();
+        TextButton industrial=content.button(IndustrialDifficultyUi.text("entry","Industrial realism"),IndustrialDifficultyUi::show).growX().minHeight(44).wrapLabel(true).get();
+        industrial.name="industrial-entry";content.row();
         for(NativeGenerationProfile profile:NativeGeneratorRetrofit.profiles()){
             String device=profile.device();
-            TextButton button=content.button("",()->{
-                if(canEditNativeFusion())BlackstartFusionPolicy.setNativeEnabled(device,!BlackstartFusionPolicy.nativeEnabled(device));
-            }).growX().minHeight(42).get();
-            button.getLabel().setWrap(true);
-            button.update(()->{
-                button.setText(BlackstartText.get("blackstart.nativeFusion."+device,device)+" · "
-                    +BlackstartText.get(BlackstartFusionPolicy.nativeEnabled(device)?"blackstart.nativeFusion.on":"blackstart.nativeFusion.off",
-                        BlackstartFusionPolicy.nativeEnabled(device)?"Adaptation on":"Native behavior"));
-                button.setDisabled(!canEditNativeFusion() || !BlackstartFusionPolicy.active());
-            });
+            content.label(()->BlackstartText.get("blackstart.nativeFusion."+device,device)).wrap().row();
             content.row();
-            content.add(BlackstartText.get(profile.descriptionKey(),profile.description())).wrap().left().padBottom(8).row();
+            content.label(()->BlackstartText.get("blackstart.nativeFusion.baseline","Baseline: ")+BlackstartText.get(profile.descriptionKey(),profile.description())+"\n"
+                +String.format(Locale.ROOT,BlackstartText.get("blackstart.nativeFusion.effective","Adaptation baseline %.2f s · effective %.2f s (native constraints still apply)"),
+                    profile.startupTicks()/60f,IndustrialDifficultyPolicy.effectiveStartupTicks(profile)/60f)
+                +(BlackstartFusionPolicy.nativeEnabled(device)?"":" · "+BlackstartText.get("blackstart.nativeFusion.off","Native behavior"))).wrap().left().padBottom(8).row();
         }
         var pane=dialog.cont.pane(content).growX();dialog.cont.row();
         dialog.addCloseButton();ResponsiveUi.bindDialog(dialog,pane,480f,.65f);dialog.show();

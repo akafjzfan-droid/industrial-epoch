@@ -67,13 +67,32 @@ public class BlackstartSprites {
             zone.dispose();
         }
 
-        device(packer,"starter-generator",64,"79c86b",false);
-        device(packer,"auxiliary-generator",96,"d8a15d",false);
+        if (!external("starter-generator")) device(packer,"starter-generator",64,"79c86b",false);
+        if (!external("auxiliary-generator")) device(packer,"auxiliary-generator",96,"d8a15d",false);
         if (!external("following-storage")) device(packer,"following-storage",64,"62a5d9",true);
-        if (!external("forming-storage")) device(packer,"forming-storage",64,"be8de3",true);
-        device(packer,"training-load",32,"dd7777",true);
-        transmission(packer,"high-voltage-node",64,"6dd3a8",2);
-        transmission(packer,"ultra-voltage-node",96,"c699ff",3);
+        if (!external("forming-storage")) device(packer,"forming-storage",64,"ad67e3",true);
+        if (!external("training-load")) device(packer,"training-load",32,"dd7777",true);
+        if (!external("high-voltage-node")) transmission(packer,"high-voltage-node",64,"6dd3a8",2);
+        if (!external("ultra-voltage-node")) transmission(packer,"ultra-voltage-node",96,"c699ff",3);
+        if (!external("water-cooled-gatling")) turretPlaceholder(packer,"water-cooled-gatling",64,"6dd3a8",6);
+        if (!external("field-gun")) turretPlaceholder(packer,"field-gun",96,"d8a15d",1);
+        if (!external("mortar")) turretPlaceholder(packer,"mortar",96,"c68f60",1);
+        if (!external("aa-machine-gun")) turretPlaceholder(packer,"aa-machine-gun",64,"b0bac0",2);
+    }
+    private static void turretPlaceholder(MultiPacker packer,String name,int size,String accent,int barrels){
+        Pixmap p=new Pixmap(size,size);p.fill(Color.valueOf("4a4b53"));
+        int plate=Color.valueOf("6e7080").rgba8888(),dark=Color.valueOf("2f3036").rgba8888();
+        int color=Color.valueOf(accent).rgba8888();
+        p.fillRect(3,3,size-6,size-6,plate);
+        int cx=size/2,cy=size/2;
+        p.fillCircle(cx,cy,size/6,dark);
+        p.fillCircle(cx,cy,size/10,color);
+        for(int i=0;i<barrels;i++){
+            int y=cy-(barrels-1)*3/2+i*3;
+            p.fillRect(cx,cy-2,size/2-6,4,plate);
+            p.fillRect(size-8,y,5,2,dark);
+        }
+        packer.add(MultiPacker.PageType.main,"blackstart-"+name,p);p.dispose();
     }
     private static void transmission(MultiPacker packer,String name,int size,String accent,int tiers){
         Pixmap p=new Pixmap(size,size);p.fill(Color.valueOf("22262e"));

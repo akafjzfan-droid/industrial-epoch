@@ -99,8 +99,8 @@ public class GatewayNode extends PowerNode {
 
     /** Grade loss relative to the world's existing ordinary-line loss setting. */
     public float linkLossScale = 1f;
-    /** Negative retains legacy links; positive limits managed links in tile units. */
-    public float managedLinkRange = -1f;
+    /** Source-owned managed radius in anchor tile units; native laserRange remains independent. */
+    public float managedLinkRange = 24f;
     public int managedMaxLinks=MAX_MOD_LINKS;
     private int managedLinkLimit(){return Math.max(0,Math.min(MAX_MOD_LINKS,managedMaxLinks));}
 
@@ -110,6 +110,11 @@ public class GatewayNode extends PowerNode {
         value=Math.max(0f,Math.min(.99f,value));
         float multiplier=Float.isFinite(linkLossScale)?Math.max(0f,linkLossScale):1f;
         return Math.min(.99f,value*multiplier);
+    }
+
+    @Override public void drawPlace(int x,int y,int rotation,boolean valid){
+        super.drawPlace(x,y,rotation,valid);
+        if(!Vars.headless && !(this instanceof ZoneSwitchNode))mindustry.graphics.Drawf.dashCircle(x*Vars.tilesize,y*Vars.tilesize,managedLinkRange*Vars.tilesize,mindustry.graphics.Pal.accent);
     }
 
     /** 储能外送开关(默认 true;采纳 T4 契约:岛盈余 S 必须含电池可行放电)。 */
@@ -197,7 +202,7 @@ public class GatewayNode extends PowerNode {
         for(Building g : gateways){
             PowerGraph pg = new PowerGraph();
             pg.reflow(g);
-            pg.update();
+            if(!EngineeringGrid.deferLoadUpdate())pg.update();
             reflows++;
         }
         for(Building b : affected){
@@ -205,7 +210,7 @@ public class GatewayNode extends PowerNode {
             if(staleGraphs.contains(b.power.graph.getID())){
                 PowerGraph pg = new PowerGraph();
                 pg.reflow(b);
-                pg.update();
+                if(!EngineeringGrid.deferLoadUpdate())pg.update();
                 reflows++;
             }
         }
@@ -267,6 +272,30 @@ public class GatewayNode extends PowerNode {
      * 本类完全照抄该形式。详见 改动说明.md「关键决策」。
      */
     public class GatewayNodeBuild extends PowerNodeBuild implements BsVisualData {
+        private int rejectedRangeTarget=-1;
+
+        @Override public void drawConfigure(){
+            super.drawConfigure();
+            if(!Vars.headless && !(block instanceof ZoneSwitchNode))mindustry.graphics.Drawf.dashCircle(tileX()*Vars.tilesize,tileY()*Vars.tilesize,managedLinkRange*Vars.tilesize,mindustry.graphics.Pal.accent);
+            if(!Vars.headless&&arc.Core.input!=null){
+                Building candidate=Vars.world.buildWorld(arc.Core.input.mouseWorldX(),arc.Core.input.mouseWorldY());
+                if(candidate!=null&&candidate!=this&&candidate.team==team&&candidate.block instanceof GatewayNode)
+                    ((GatewayNode)block).drawPlaceText(LinkRangePolicy.preview(this,candidate.pos()),tileX(),tileY(),LinkRangePolicy.permits(this,candidate.pos()));
+            }
+        }
+        @Override public void buildConfiguration(arc.scene.ui.layout.Table table){
+            super.buildConfiguration(table);
+            if(block instanceof BreakerNode || block instanceof ZoneSwitchNode)return;
+            float width=ResponsiveUi.units(arc.Core.scene==null?360:Math.max(1,Math.min(360,arc.Core.scene.getWidth()-32)));
+            float height=ResponsiveUi.units(arc.Core.scene==null?300:Math.max(1,arc.Core.scene.getHeight()*.55f));
+            var details=new arc.scene.ui.layout.Table();details.defaults().minWidth(0).width(width).growX().left();
+            details.add(String.format(java.util.Locale.ROOT,BlackstartText.get("blackstart.range.info","Managed %.0f tiles · native access %.0f tiles"),managedLinkRange,laserRange)).wrap().row();
+            details.label(()->rejectedRangeTarget<0?"":LinkRangePolicy.preview(this,rejectedRangeTarget)).wrap().row();
+            for(int packed:modLinks.toArray()){
+                details.add(LinkRangePolicy.preview(this,packed)).wrap().row();
+            }
+            table.pane(details).minSize(0).width(width).maxHeight(height).get().setScrollingDisabled(true,false);
+        }
 
         /** 自管链路:元素 = `Point2.pack` 的【绝对】格坐标。顺序 = 存储顺序(不保证有序)。 */
         public IntSeq modLinks = new IntSeq();
@@ -281,7 +310,7 @@ public class GatewayNode extends PowerNode {
         public float linkDrawCmd;
 
         // 每链路平行数组。不变量:length == modLinks.size(由 syncLinkRuntime() 维护)
-        /** 当前 F(上一拍解算结果;索引 = modLinks 存储顺序)。 */
+        /** Sending flow per stored line; negative means peer sends to this owner. */
         public float[] linkFlow = new float[0];
         /** 关断位(默认 true=闭合;G5 开断批才消费)。 */
         public boolean[] linkOpen = new boolean[0];
@@ -311,6 +340,8 @@ public class GatewayNode extends PowerNode {
 
         // 017:只读视觉面;先以 modLinks.size 判界,不改运行数组和序列化布局。
         @Override public float bsLinkFlow(int i){
+            if(Vars.net!=null&&Vars.net.client())return i>=0&&i<modLinks.size
+                ?BlackstartTelemetry.flowAt(this,Vars.world.build(modLinks.get(i)),BlackstartTelemetry.now()):Float.NaN;
             return i >= 0 && i < modLinks.size && i < linkFlow.length ? linkFlow[i] : Float.NaN;
         }
         @Override public float bsLinkCapacity(int i){
@@ -411,7 +442,9 @@ public class GatewayNode extends PowerNode {
             for(int i = 0; i < amount; i++){
                 int packed = read.i();
                 // 超上限条目【照读不落表】——必须消费完流内字节,否则流错位(同 write 侧纪律)。
-                if(modLinks.size < managedLinkLimit()){
+                // A repeated topology coordinate carries no new command or physical port.
+                // Consume the entire payload, retaining the first occurrence of each target.
+                if(modLinks.size < managedLinkLimit() && !modLinks.contains(packed)){
                     modLinks.add(packed);
                 }
             }
@@ -539,8 +572,9 @@ public class GatewayNode extends PowerNode {
          *   · 「删除 X」不会误伤悬挂表项 Y(validModPos 保留悬挂;EV19 已实证)。
          */
         public void replaceModLinks(Point2[] points){
-            modLinks.clear();
+            IntSeq replacement = new IntSeq();
             if(points == null){
+                modLinks.clear();
                 // T2(D10):第 7 写点(null = 全清)—— 平行数组同步清空 + 置脏
                 syncLinkRuntime();
                 BlackstartLinks.markDirty();
@@ -548,15 +582,16 @@ public class GatewayNode extends PowerNode {
             }
             for(Point2 p : points){
                 if(p == null) continue;
-                if(modLinks.size >= managedLinkLimit()) break; // Also enforce the grade's physical port count.
+                if(replacement.size >= managedLinkLimit()) break; // Also enforce the grade's physical port count.
                 int ax = p.x + tileX(), ay = p.y + tileY();
                 // pack 前显式范围校验:Point2.pack 对越界坐标做 16 位截断,会静默折叠到另一格
                 // (verify:probes#4 附加发现:pack(65537,3)==pack(1,3))——蓝图 JSON 越界项直接丢。
                 if(ax < 0 || ay < 0 || ax >= Vars.world.width() || ay >= Vars.world.height()) continue;
                 int packed = Point2.pack(ax, ay);
                 if(!validModPos(packed)) continue;
-                modLinks.addUnique(packed);
+                replacement.addUnique(packed);
             }
+            modLinks.clear();modLinks.addAll(replacement);
             // T2(D10):第 7 写点 —— 按 packed 坐标匹配保留存活条目的运行时值 + 置脏
             syncLinkRuntime();
             BlackstartLinks.markDirty();
@@ -585,6 +620,12 @@ public class GatewayNode extends PowerNode {
          */
         @Override
         public boolean onConfigureBuildTapped(Building other){
+            if(other!=null && other!=this && modLinks.contains(other.pos())){
+                configure(remainingWithout(other.pos()));return false;
+            }
+            if(other!=null&&other!=this&&other.team==team&&other.block instanceof GatewayNode&&!withinManagedRange(other.pos())){
+                rejectedRangeTarget=other.pos();return false;
+            }
             if(modManualLinkAccept(this, other)){                 // ① 合法目标:连/断
                 if(modLinks.contains(other.pos())){
                     configure(remainingWithout(other.pos()));                // 断:Point2[] 余表替换
@@ -670,10 +711,7 @@ public class GatewayNode extends PowerNode {
         }
 
         private boolean withinManagedRange(int packed){
-            if(!(managedLinkRange>=0f))return true;
-            Point2 p=Point2.unpack(packed);
-            double dx=p.x-tileX(),dy=p.y-tileY();
-            return dx*dx+dy*dy<=managedLinkRange*managedLinkRange;
+            return LinkRangePolicy.permits(this,packed);
         }
 
         // ============================================================
@@ -690,6 +728,7 @@ public class GatewayNode extends PowerNode {
         public void changeTeam(Team team, boolean flag){
             Team old = this.team;
             if(old != team){
+                LinkRangePolicy.revoked(this);
                 BlackstartLinks.markDirty();   // 014:换队置脏(对端 modLinkValid 可能失效 ⇒ 岛划分改变)
                 if(team != Team.derelict) pruneModLinks(team);
             }
@@ -772,7 +811,9 @@ public class GatewayNode extends PowerNode {
             byte[] oStateRaw = linkStateRaw;
             byte[] oHold = linkHold;
             int oldLen = linkPacked.size;
-            for(int k=0;k<oldLen;k++)if(!modLinks.contains(linkPacked.get(k)))EngineeringFlowLimits.removed(this,linkPacked.get(k));
+            for(int k=0;k<oldLen;k++)if(!modLinks.contains(linkPacked.get(k))){
+                EngineeringFlowLimits.removed(this,linkPacked.get(k));LinkRangePolicy.removed(this,linkPacked.get(k));
+            }
             // 防御:七数组理论等长;取最小长度,避免将来单数组被外部改长度时越界。
             int oldArr = Math.min(Math.min(oFlow.length, oOpen.length),
                 Math.min(oGrant.length, Math.min(oTier.length,
@@ -841,6 +882,7 @@ public class GatewayNode extends PowerNode {
 
         @Override
         public void onRemoved(){
+            LinkRangePolicy.revoked(this);
             super.onRemoved();
             modLinks.clear();
             // T2(D10/D11):第 7 写点 —— 清空平行数组 + 置脏 + 注销注册表
@@ -851,6 +893,7 @@ public class GatewayNode extends PowerNode {
 
         @Override
         public void onDestroyed(){
+            LinkRangePolicy.revoked(this);
             super.onDestroyed();
             modLinks.clear();
             // T2(D10/D11):第 7 写点 —— 清空平行数组 + 置脏 + 注销注册表

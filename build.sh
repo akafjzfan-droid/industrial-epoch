@@ -86,7 +86,7 @@ if command -v md5sum >/dev/null 2>&1; then
 else
   echo "[i] desktop.jar: $DSZ 字节"
 fi
-echo "    参考:锁定参考版 v8 Build 160.5 = 83,070,449 字节 / md5 f3a66564b1fbf45a1c0e50d7499c2283;其他 ~v160 版本一般同样可编译"
+echo "    参考:锁定参考版 v8 Build 160.8；发行包复建使用 tools/Build.java"
 
 # ---------- 构建 ----------
 if [ ! -d "$ROOT/src/main/java" ]; then

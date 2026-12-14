@@ -74,6 +74,8 @@ public final class SafetyNet {
     private static final float T_RECOVER = 5f * 60f;
     /** 恢复步进(ticks;1.5s)。 */
     private static final float T_RESTORE_STEP = 1.5f * 60f;
+    /** A proven automatic reserve may need load torque to unwind an old overfrequency state. */
+    private static final float T_RESERVE_TRIAL = 60f * 60f;
     /** 恢复预演算余量(D53)。 */
     private static final float R_MARGIN = 0.02f;
     /** 单区冷却(ticks;10s)。 */
@@ -291,7 +293,7 @@ public final class SafetyNet {
                     break;
                 }
                 case SHEDDING: {
-                    if(isl.rAll <= -R_RECOVER){
+                    if(BlackstartFusionPolicy.active()?reserveForCandidate(isl,now):isl.rAll <= -R_RECOVER){
                         isl.recovT += dt;
                         if(isl.recovT >= T_RECOVER){
                             isl.state = RESTORING;
@@ -308,12 +310,12 @@ public final class SafetyNet {
                     break;
                 }
                 case RESTORING: {
-                    if(isl.rAll >= R_SHED){
+                    boolean trial=(float)(now-isl.stepSince)<T_RESERVE_TRIAL && reserveFor(isl,-1);
+                    if(isl.rAll >= R_SHED && !reserveForCandidate(isl,now) && !trial){
                         isl.state = SHEDDING;             // 回落;stepSince 不动 ⇒ 下拍即可补切
                         isl.defenseWarned = false;        // 015:防御档可能已在这轮恢复过 ⇒ 警告须重放
                     }else if(!anyShedZone(isl)){
-                        isl.state = NORMAL;
-                        resetActionState(isl);
+                        if(isl.rAll<R_SHED){isl.state = NORMAL;resetActionState(isl);}
                     }else if((float)(now - isl.stepSince) >= T_RESTORE_STEP){
                         restoreNext(isl, now);
                     }
@@ -357,6 +359,14 @@ public final class SafetyNet {
             ufParent[i] = i;
             ufIsland[i] = -1;
             rootIsland[i] = -1;
+        }
+        // Match BlackstartLinks: gateways on the same native bus share one safety controller.
+        if(BlackstartFusionPolicy.active()){
+            var first=new java.util.IdentityHashMap<PowerGraph,Integer>();
+            for(int i=0;i<n;i++){
+                PowerGraph graph=graphOf(sortedGw.get(i));
+                if(graph!=null){Integer previous=first.putIfAbsent(graph,i);if(previous!=null)ufUnion(previous,i);}
+            }
         }
         for(int gi = 0; gi < n; gi++){
             GatewayNode.GatewayNodeBuild gw = sortedGw.get(gi);
@@ -427,6 +437,12 @@ public final class SafetyNet {
             for(int zz = 0; zz < zones.size; zz++){
                 ZoneInfo zi = zones.get(zz);
                 if(zi.state != Z_NORMAL) continue;
+                if(BlackstartFusionPolicy.active()){
+                    var budget=NativeExportBudget.read(zi.graph,false,1f,Math.max(1,Time.delta));
+                    // A shared zero quota cannot turn its self-supplied source into a shed load zone.
+                    if(budget.demand()-budget.production()<=EPS
+                        ||RecoveryForecast.canSupply(java.util.Set.of(zi.graph),null))continue;
+                }
                 int links = 0;
                 boolean allZero = true;
                 for(int m = 0; m < members.size && allZero; m++){
@@ -439,9 +455,10 @@ public final class SafetyNet {
                         if(li >= gw.linkOpen.length || !linkLive(gw, li, peer)) continue;
                         if(gw.power == null || peer.power == null || peer.power.graph == null) continue;
                         if(peer.power.graph == gw.power.graph) continue;
-                        if(peer.power.graph != zi.graph) continue;
+                        boolean automatic=ManagedLinePolicy.automatic(gw,peer);
+                        if(peer.power.graph != zi.graph && !(automatic&&gw.power.graph==zi.graph)) continue;
                         links++;
-                        float g = BlackstartLinks.getGrant(gw.pos(), packed);
+                        float g = peer instanceof GatewayNode.GatewayNodeBuild p?ManagedLinePolicy.grant(gw,p):BlackstartLinks.getGrant(gw.pos(), packed);
                         if(!(g <= 0f) || g < 0f){ allZero = false; break; }   // >0 / -1 哨兵 ⇒ 不采纳(D56+§6-6)
                     }
                 }
@@ -454,6 +471,10 @@ public final class SafetyNet {
             island.members.addAll(members);
             island.zones.clear();
             island.zones.addAll(zones);
+            // Adopted zero quotas must enter the recovery machine, rather than remain NORMAL forever.
+            if(BlackstartFusionPolicy.active()&&island.state==NORMAL&&anyShedZone(island)){
+                island.state=SHEDDING;island.recovT=0f;
+            }
             next.add(island);
         }
         next.sort(BY_KEY);
@@ -592,11 +613,37 @@ public final class SafetyNet {
 
     /** D53 恢复一区:候选 = Z_SHED 且冷却已过;档降序 → 同档 need 升序;预演算不过直接停。 */
     private static void restoreNext(Island isl, long now){
+        int best=restoreCandidate(isl,now);
+        if(best < 0) return;
+        ZoneInfo zi = isl.zones.get(best);
+        if(BlackstartFusionPolicy.active()?!reserveFor(isl,best):!(isl.S >= (isl.liveNeed + zi.need) * (1f + R_MARGIN))) return;
+        writeGrants(isl, zi, 1f);
+        zi.state = Z_NORMAL;
+        recordFlip(isl, zi, now);
+        restoreTotal++;
+        isl.tau = clamp01(isl.tau + RESTORE_PULSE);
+        emitRestore(isl, zi);
+        isl.stepSince = now;
+    }
+
+    /** Recovery proves current sources plus fuel/energy-backed reserve, without posting forecast energy. */
+    private static boolean reserveForCandidate(Island isl,long now){
+        int candidate=restoreCandidate(isl,now);return candidate>=0&&reserveFor(isl,candidate);
+    }
+    private static boolean reserveFor(Island isl,int candidate){
+        var active=java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<PowerGraph,Boolean>());
+        for(int z=0;z<isl.zones.size;z++)if(z==candidate||isl.zones.get(z).state==Z_NORMAL)active.add(isl.zones.get(z).graph);
+        return RecoveryForecast.canSupply(active,candidate<0?null:isl.zones.get(candidate).graph);
+    }
+    private static int restoreCandidate(Island isl,long now){
         int best = -1;
         for(int z = 0; z < isl.zones.size; z++){
             ZoneInfo zi = isl.zones.get(z);
             if(zi.state != Z_SHED) continue;
             if((float)(now - zi.lastFlipAt) < T_ZONE_COOL) continue;
+            // A blocked downstream candidate must not prevent its own upstream relay from
+            // recovering. Rank feasible candidates; do not energize other shed zones implicitly.
+            if(BlackstartFusionPolicy.active() && !reserveFor(isl,z))continue;
             if(best < 0){
                 best = z;
             }else{
@@ -604,16 +651,7 @@ public final class SafetyNet {
                 if(zi.tier > b.tier || (zi.tier == b.tier && zi.need < b.need)) best = z;   // 档降序→need 升序
             }
         }
-        if(best < 0) return;                                           // 无候选:静默
-        ZoneInfo zi = isl.zones.get(best);
-        if(!(isl.S >= (isl.liveNeed + zi.need) * (1f + R_MARGIN))) return;   // 预演算不过:停在原地
-        writeGrants(isl, zi, 1f);                                      // 仅动作边缘(D55 动作路径)
-        zi.state = Z_NORMAL;
-        recordFlip(isl, zi, now);                                      // state==NORMAL ⇒ 只记账不转退避
-        restoreTotal++;
-        isl.tau = clamp01(isl.tau + RESTORE_PULSE);               // 018:动作原位、积分后足额
-        emitRestore(isl, zi);                                          // 仅动作边缘
-        isl.stepSince = now;
+        return best;
     }
 
     /** D54 翻转台账(切/复各记一次;采纳与 BACKOFF→SHED 到期归一不计翻转)。 */
@@ -668,8 +706,14 @@ public final class SafetyNet {
                 if(li >= gw.linkOpen.length || !linkLive(gw, li, peer)) continue;
                 if(gw.power == null || peer.power == null || peer.power.graph == null) continue;
                 if(peer.power.graph == gw.power.graph) continue;
-                if(peer.power.graph != zi.graph) continue;
+                boolean automatic=ManagedLinePolicy.automatic(gw,peer);
+                if(peer.power.graph != zi.graph && !(automatic&&gw.power.graph==zi.graph)) continue;
+                PowerGraph opposite=gw.power.graph==zi.graph?peer.power.graph:gw.power.graph;
+                // Restoring this relay does not authorize another shed/backoff zone on its far side.
+                if(v>0f&&automatic&&!importAllowed(opposite))continue;
                 BlackstartLinks.setGrant(gw.pos(), packed, v);          // rc 忽略(D55);仅动作边缘
+                if(automatic&&peer instanceof GatewayNode.GatewayNodeBuild p&&p.modLinks.contains(gw.pos()))
+                    BlackstartLinks.setGrant(p.pos(),gw.pos(),v);
             }
         }
     }
@@ -781,6 +825,12 @@ public final class SafetyNet {
     }
     public static int islandZoneStateAt(int k, int z){
         return validZone(k, z) ? islands.get(k).zones.get(z).state : -1;
+    }
+    /** Direction-independent safety gate: a shed zone cannot be energized through a reversed line. */
+    static boolean importAllowed(PowerGraph graph){
+        for(Island island:islands)for(ZoneInfo zone:island.zones)
+            if(zone.graph==graph&&zone.state!=Z_NORMAL)return false;
+        return true;
     }
     // M7:区档位/来源/栋数只读门(越界 → -1/false/-1;不写、不迁移;分类与覆盖规则一行不改)。
     public static int islandZoneTierAt(int k, int z){

@@ -28,7 +28,7 @@ public final class NativeGridRegistry {
         for(var tile:Vars.world.tiles)if(tile.isCenter())register(tile.build);
     }
     public static void register(Building b){
-        if(b!=null && b.tile!=null && b.block!=null && b.power!=null && b.block.minfo.mod==null
+        if(b!=null && b.tile!=null && b.block!=null && b.power!=null && (b.block.minfo.mod==null || b instanceof blackstart.electric.SteamDynamo.DynamoBuild)
             && !(b instanceof GatewayNode.GatewayNodeBuild)
             && !(b instanceof ControlledGenerator.ControlledGeneratorBuild)
             && !(b instanceof ControlledStorage.ControlledStorageBuild))nodes.put(b.pos(),b);

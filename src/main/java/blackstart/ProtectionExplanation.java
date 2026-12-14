@@ -10,7 +10,7 @@ public final class ProtectionExplanation {
     public record Detail(BlackstartEvents.Kind kind,int x,int y,int aux,float value,Building device,
                          int zoneAnchor,int zoneMembers,int island,long world,double threshold,
                          double duration,double recloseDelay,int recloseMax,String syncReason,
-                         long cause){}   // cause = TIE_FAIL 原始因由字(M4);0/-1 = 无/未判定,其余 Kind 恒 0
+                         long cause){}   // TIE_FAIL因由；工程TRIP/RECLOSE使用ENGI标识，既有事件不变。
     public record Text(String measured,String device,String affected,String recovery){}
     private static final IdentityHashMap<BlackstartEvents.Entry,Detail> details=new IdentityHashMap<>();
     private static long world;
@@ -23,6 +23,12 @@ public final class ProtectionExplanation {
             default -> {details.remove(entry);return;}
         }
         Building b=Vars.world==null?null:Vars.world.build(entry.x,entry.y);
+        var engineering=EngineeringProtection.eventContext();
+        if(engineering!=null){
+            Building peer=engineering.peer(),receiving=engineering.receiving();var graph=receiving.power==null?null:receiving.power.graph;
+            var damage=RealisticLineDamage.snapshot(b,peer,engineering.managed());long percent=damage.known()?Math.round(damage.damage()*100):0;
+            details.put(entry,new Detail(entry.kind,entry.x,entry.y,entry.aux,entry.value,b,receiving.pos(),graph==null?0:graph.all.size,-1,world,.90,60,10,1,"",0x454e474900000000L|(engineering.managed()?1:0)|(percent<<8)));return;
+        }
         int position=(entry.x<<16)|(entry.y&65535),anchor=position,count=0;
         if(b!=null && b.power!=null && b.power.graph!=null){
             for(Building member:b.power.graph.all)if(member!=null && member.tile!=null){anchor=Math.min(anchor,member.pos());count++;}
@@ -57,6 +63,16 @@ public final class ProtectionExplanation {
     private static String text(String suffix,String fallback,Object...args){return String.format(Locale.ROOT,BlackstartText.get("blackstart.explain."+suffix,fallback),args);}
     public static Text describe(Detail d){
         if(d==null)return new Text("","","","");
+        if((d.cause>>>32)==0x454e4749L&&(d.kind==BlackstartEvents.Kind.TRIP||d.kind==BlackstartEvents.Kind.RECLOSE||d.kind==BlackstartEvents.Kind.RECLOSE_FAIL)){
+            long damage=(d.cause>>>8)&255;
+            boolean reverse=(d.cause&1)!=0&&d.zoneAnchor==((d.x<<16)|(d.y&65535));
+            return new Text(text("thermalMeasured","Thermal load %.1f%%; threshold %.1f%%, time constant %.0fs",d.value,d.threshold*100,d.duration)
+                    +(damage>0?" · "+text("damageMeasured","Permanent damage %d%%",damage):""),
+                text("thermalDevice","Thermal relay at (%d,%d)",d.x,d.y),
+                text("thermalAffected","Line (%d,%d) > (%d,%d); receiving zone has %d buildings; alternate paths may remain",reverse?d.aux>>16:d.x,reverse?d.aux&65535:d.y,reverse?d.x:d.aux>>16,reverse?d.y:d.aux&65535,d.zoneMembers),
+                damage>=100?text("damageRecovery","Line damaged: open it, cool to 50%% or less, then repair using core materials. Repair does not reconnect it; reset manually after correcting the fault."):
+                    text("thermalRecovery","Reduce sustained load; cool to 50%% or less and wait at least %.0fs. At most %d automatic reclose; correct repeated faults and reset manually",d.recloseDelay,d.recloseMax));
+        }
         String measured=switch(d.kind){
             case TRIP -> text("trip","Load %.1f%% exceeded %.1f%% for %.1fs",d.value,d.threshold*100,d.duration);
             case SHED -> text("shed","Demand deficit %.1f%%; tier %d",d.value,d.aux);

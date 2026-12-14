@@ -244,12 +244,10 @@ public class BlackstartView {
     private static final float SAT_WARN = 0.98f;
     /** CRIT 进入阈:sat < 0.5。 */
     private static final float SAT_CRIT = 0.5f;
-    /** WARN→NORMAL 出口:sat ≥ 0.98 且 load ≤ 0.90。 */
+    /** WARN→NORMAL 出口:sat ≥ 0.98；当前供需比不是容量使用率。 */
     private static final float SAT_SAFE = 0.98f;
     /** CRIT→RECOVERING 阈:sat ≥ 0.995。 */
     private static final float SAT_RECOV = 0.995f;
-    /** 重载阈:load > 0.90 ⇒ WARN。 */
-    private static final float LOAD_WARN = 0.90f;
     /** 判等容差(中枢裁定;sat≈0 / 电池≈0 之用)。 */
     private static final float EPS = 1e-3f;
     /** NORMAL 下连续 sat<0.98 达 10 次 ⇒ WARN(20Hz 下最大窗仍 500ms;原 2 次@4Hz)。 */
@@ -1226,6 +1224,9 @@ public class BlackstartView {
                     && other.team == gw.team && other.power != null;
                 if(valid) ok++;
 
+                // Reciprocal storage records are one physical automatic line, as in settlement and flow UI.
+                if(valid&&other instanceof GatewayNode.GatewayNodeBuild peer&&ManagedLinePolicy.duplicate(gw,peer))continue;
+
                 Seg s = new Seg();
                 s.x1 = nx[i];
                 s.y1 = ny[i];
@@ -1389,10 +1390,10 @@ public class BlackstartView {
             }
 
             float sat = Mathf.clamp(num(c.g.getSatisfaction()), 0f, 1f);
-            float prod = num(c.g.getPowerProduced());
             float need = num(c.g.getPowerNeeded());
             float stored = Mathf.clamp(num(c.g.getBatteryStored()), 0f, 1f);
-            float load = Math.max(need / Math.max(prod, EPS), 0f);   // 下限 0,不封顶
+            // Color expresses a measured supply shortfall, never a capacity claim inferred from current output.
+            float load = need<=0?0:0.5f+0.5f*(1f-sat);
 
             c.sat = sat;
             c.need = need;
@@ -1417,13 +1418,13 @@ public class BlackstartView {
             switch(c.state){
                 case ST_NORMAL -> {
                     if(sat < SAT_WARN) c.warnStreak++; else c.warnStreak = 0;
-                    if(c.warnStreak >= WARN_STREAK || load > LOAD_WARN) enterState(c, ST_WARN, now, ci);
+                    if(c.warnStreak >= WARN_STREAK) enterState(c, ST_WARN, now, ci);
                 }
                 case ST_WARN -> {
                     if(sat < SAT_CRIT){
                         enterState(c, ST_CRIT, now, ci);
                     }else{
-                        boolean safe = sat >= SAT_SAFE && load <= LOAD_WARN;
+                        boolean safe = sat >= SAT_SAFE;
                         if(safe) c.safeStreak++; else c.safeStreak = 0;
                         if(c.safeStreak >= SAFE_STREAK) enterState(c, ST_NORMAL, now, ci);
                     }
@@ -2167,9 +2168,9 @@ public class BlackstartView {
                 Comp c = comps[s.comp];
                 if(c.color == null || !compShown(c)) continue;
 
-                // D4 方案①:负载档离散 ⇒ t∈{0, 0.5, 1}(档界与迟滞见 updateLoadBand),t 只驱动【颜色】。
+                // Supply-state bands: t∈{0, 0.5, 1}; full supply keeps the base color at any source headroom.
                 // band<0(仅「重建后本帧未采样」的理论空窗)⇒ 连续映射兜底,如实不撒谎。
-                float t = c.loadBand < 0 ? Mathf.clamp((c.load - 0.5f) / 0.5f, 0f, 1f) : c.loadBand * 0.5f;   // 图级负载映射
+                float t = c.loadBand < 0 ? Mathf.clamp((c.load - 0.5f) / 0.5f, 0f, 1f) : c.loadBand * 0.5f;
                 float alpha = BASE_ALPHA * followLink;
 
                 // E1(D7)配色模式:0 混合(现状一字不改)/ 1 纯负载 / 2 纯分色(负载只走宽度 / 脉冲)
@@ -2248,7 +2249,7 @@ public class BlackstartView {
 
     /**
      * 遍历缓存 + 视口剔除 + 绘制。绝不在这里扫 tile、绝不重建。
-     * 绘制顺序:mod 链路(外暗壳 → 内芯 → 悬挂小叉 → 网关端锚记)→ 网关方块描边。
+     * 绘制顺序:mod 链路(边缘裁剪后的外暗壳 → 内芯 → 悬挂小叉)→ 按需建筑外框。
      */
     private static void drawSegments(){
         Draw.z(Z_MOD);                                // ⑤ 修正项 b
@@ -2273,8 +2274,10 @@ public class BlackstartView {
             int state = data == null ? -1 : data.bsLinkState(s.linkIndex);
             float flow = data == null ? Float.NaN : data.bsLinkFlow(s.linkIndex);
             float cap = data == null ? Float.NaN : data.bsLinkCapacity(s.linkIndex);
+            boolean emphasized = mode == MODE_ONLY || focused(s.source) || focused(s.target) || s.dang || (state >= 1 && state <= 5);
             float width = Float.isFinite(flow) && Float.isFinite(cap) && cap > 0f
-                ? 1.2f + 3.2f * Mathf.clamp(flow / cap, 0f, 1f) : LINE_WIDTH;
+                ? 1.2f + 3.2f * Mathf.clamp(Math.abs(flow) / cap, 0f, 1f) : LINE_WIDTH;
+            if(!emphasized) width *= 0.55f;
             boolean dashed = s.dang || state == 2 || state == 3 || state == 4 || state == 5;
             Color color = s.dang ? DANGLE_COLOR : state == 1 || state == 5 ? WARN_COLOR
                 : state == 2 || state == 3 || state == 4 ? DANGLE_COLOR
@@ -2289,7 +2292,7 @@ public class BlackstartView {
             }
             // ① 外层暗色壳:#0B0F14、alpha 0.85×基准、线宽 w+1.6(实线/虚线同型)
             Draw.color(SHELL_COLOR, coreAlpha * 0.85f);
-            Lines.stroke(width + SHELL_EXTRA_WIDTH);
+            Lines.stroke(width + (emphasized ? SHELL_EXTRA_WIDTH : 0.65f));
             strokeModLink(s, dashed);
 
             // ② 内芯:正常 = 模组青实线;悬挂 = 灰虚线(dash 段数 6)
@@ -2309,10 +2312,8 @@ public class BlackstartView {
                 Lines.line(s.x2 - CROSS_ARM, s.y2 + CROSS_ARM, s.x2 + CROSS_ARM, s.y2 - CROSS_ARM);
             }
 
-            // ④ 网关端小方块锚记(Drawf.square 内含 Lines.stroke(颜色) 且末尾 Draw.reset(),
-            //    故放在本条线段绘制的最后一步,不做其后依赖 Draw 状态的绘制)
-            Tmp.c1.set(componentColor(s.source)).a(coreAlpha);
-            Drawf.square(s.x1, s.y1, ENDPOINT_SIZE, Tmp.c1);
+            // No center anchor: the building itself identifies the endpoint.
+
         }
 
         // 网关方块描边(ONLY 模式也画):呼吸 alpha 0.25–0.45(周期 2s)+ 放置强闪 1.5s 衰减
@@ -2336,13 +2337,18 @@ public class BlackstartView {
                     color = CRIT_FLASH_COLOR; a = FLASH_ALPHA;
                 }
             }
-            Tmp.c2.set(color).a(a * follow);
-            Drawf.square(gwX[i], gwY[i], GATEWAY_OUTLINE_SIZE * b.block.size, Tmp.c2);
+            // Keep device/alarm states; quiet normal gateways need no permanent frame.
+            if(device || mode == MODE_ONLY || focused(b) || age >= 0){
+                float half = b.block.size * 4f + 1.2f;
+                Draw.color(color, a * follow);
+                Lines.stroke(0.65f);
+                Lines.rect(gwX[i] - half, gwY[i] - half, half * 2f, half * 2f);
+            }
             if(state == 4 && b instanceof BsVisualData data){
                 drawRecloseRing(gwX[i], gwY[i], b.block.size, data.bsRecloseProgress(), follow);
             }
             if(hoverOn && hoverTargetKind == HOVER_KIND_BUILDING && hoverTargetKey == b.pos()){
-                Drawf.dashCircle(gwX[i], gwY[i], b.block.size * 4f + 3f, color);
+                Drawf.dashCircle(gwX[i], gwY[i], b.block.size * 4f * 1.414214f + 2f, color);
             }
         }
 
@@ -2351,17 +2357,29 @@ public class BlackstartView {
     }
 
     /** 按当前悬挂标记画实线或虚线(颜色/线宽由调用方先设好)。 */
-    private static void strokeModLink(Seg s, boolean dashed){
-        if(dashed){
-            Lines.dashLine(s.x1, s.y1, s.x2, s.y2, DASH_SEGMENTS);
-        }else{
-            Lines.line(s.x1, s.y1, s.x2, s.y2);
-        }
+    private static boolean focused(Building b){
+        return b != null && ((hoverOn && hoverTargetKind == HOVER_KIND_BUILDING && hoverTargetKey == b.pos())
+            || (Vars.control != null && Vars.control.input != null && Vars.control.input.config != null
+                && Vars.control.input.config.getSelected() == b));
     }
 
-    /** 017:目标端底环暗 + 进度弧亮;NaN 只画底环,半径=size×2.5+3。 */
+    private static void strokeModLink(Seg s, boolean dashed){
+        float dx = s.x2 - s.x1, dy = s.y2 - s.y1;
+        float span = Math.max(Math.abs(dx), Math.abs(dy));
+        if(!Float.isFinite(span) || span < 0.001f) return;
+        // Include half the actual stroke so neither wide shell nor diagonal caps enter the footprint.
+        float margin = Lines.getStroke() * 0.707107f + 0.4f;
+        float start = s.source == null ? 0f : (s.source.block.size * 4f + margin) / span;
+        float end = s.dang || s.target == null ? 0f : (s.target.block.size * 4f + margin) / span;
+        if(start + end >= 1f) return; // adjacent footprints leave no visible wire gap
+        float x1 = s.x1 + dx * start, y1 = s.y1 + dy * start;
+        float x2 = s.x2 - dx * end, y2 = s.y2 - dy * end;
+        if(dashed) Lines.dashLine(x1, y1, x2, y2, DASH_SEGMENTS);
+        else Lines.line(x1, y1, x2, y2);
+    }
+
     private static void drawRecloseRing(float x, float y, int size, float progress, float alpha){
-        float radius = size * 2.5f + 3f;
+        float radius = size * 4f * 1.414214f + 1f;
         Draw.color(DANGLE_COLOR, 0.25f * alpha);
         Lines.stroke(1.2f);
         Lines.circle(x, y, radius);
@@ -2924,9 +2942,9 @@ public class BlackstartView {
         TextButton fusionButton = new TextButton(bundle("blackstart.blackbox.open", "Open"), Styles.defaultt);
         fusionButton.clicked(BlackstartPanels::showFusion);
         settingsRow(t, "blackstart.panel.fusion", "Mixed-base drill", fusionButton);
-        TextButton nativeFusionButton = new TextButton(bundle("blackstart.blackbox.open", "Open"), Styles.defaultt);
-        nativeFusionButton.clicked(BlackstartPanels::showNativeFusion);
-        settingsRow(t, "blackstart.nativeFusion.title", "Native fusion", nativeFusionButton);
+        TextButton industrialButton = new TextButton(bundle("blackstart.blackbox.open", "Open"), Styles.defaultt);
+        industrialButton.clicked(IndustrialDifficultyUi::show);
+        settingsRow(t, "blackstart.industrial.entry", "Industrial realism", industrialButton);
 
         // M7 追加入口行:区域调度(区域覆盖便捷入口;与提示/预览同屏可见 = 同一设置面板内互见)
         TextButton zonesButton = new TextButton(bundle("blackstart.blackbox.open", "Open"), Styles.defaultt);
@@ -2996,10 +3014,10 @@ public class BlackstartView {
         settingsRow(t, "blackstart.panel.preview", "建造预览", setPreviewBtn);
         setToggleBtns[8] = setPreviewBtn;
 
-        // M4 追加 1 行 toggle:调试提示浮字开关。状态源 = Core.settings(bs-view-debug-toasts,归 BlackstartMod):
+        // M4 追加 1 行 toggle:详细提示浮字开关。状态源 = Core.settings(bs-view-debug-toasts,归 BlackstartMod):
         // 只过滤诊断面浮字(emit),玩家面浮字(emitPlayer)不受门控;不涉绘制 ⇒ 不置脏。
         setDebugToastsBtn = toggleButton(BlackstartMod.debugToasts(), () -> BlackstartMod.setDebugToasts(!BlackstartMod.debugToasts()));
-        settingsRow(t, "blackstart.panel.debugToasts", "调试提示", setDebugToastsBtn);
+        settingsRow(t, "blackstart.panel.debugToasts", "详细提示", setDebugToastsBtn);
         setToggleBtns[9] = setDebugToastsBtn;
 
         setColorBtn = new TextButton(colorModeText(), Styles.defaultt);
@@ -3133,7 +3151,7 @@ public class BlackstartView {
         // M7:同屏读数 / 建造预览
         refreshToggle(7, readoutOn);
         refreshToggle(8, previewOn);
-        // M4:调试提示(状态源 Core.settings;面板每帧回写 ⇒ 外部改动立即跟手)
+        // M4:详细提示(状态源 Core.settings;面板每帧回写 ⇒ 外部改动立即跟手)
         refreshToggle(9, BlackstartMod.debugToasts());
         String vanillaText = vanillaLinesText();
         if(setVanillaLinesBtn != null && !vanillaText.equals(setVanillaLinesText)){
@@ -3995,7 +4013,7 @@ public class BlackstartView {
 
         long now = Time.millis();
         boolean changed = kind != hoverTargetKind || key != hoverTargetKey;
-        if(changed || now - hoverCalcMs >= HOVER_REFRESH_MS){
+        if(changed || now - hoverCalcMs >= HOVER_REFRESH_MS || kind==HOVER_KIND_BUILDING&&NativeGeneratorRetrofit.adapted(b)){
             hoverTargetKind = kind;
             hoverTargetKey = key;
             hoverCalcMs = now;
@@ -4049,20 +4067,23 @@ public class BlackstartView {
             int n = 0, valid = 0;
             for(int i = 0; i < segs.size; i++){
                 Seg seg = segs.get(i);
-                if(seg.source == b){ n++; if(!seg.dang) valid++; }
+                if(seg.source == b || seg.target==b&&ManagedLinePolicy.automatic(seg.source,b)){ n++; if(!seg.dang) valid++; }
             }
             addHoverLine(title+" · "+bundle("blackstart.hover.position","Position")+" ("+tx+","+ty+") · "+bundle("blackstart.hover.links", "Links") + " " + valid + "/" + n, false);
             int shown = 0;
             for(int i = 0; i < segs.size && shown < HOVER_PEER_MAX; i++){
                 Seg seg = segs.get(i);
-                if(seg.source != b) continue;
+                if(seg.source != b && !(seg.target==b&&ManagedLinePolicy.automatic(seg.source,b))) continue;
                 BsVisualData data = linkData(seg);
                 float dx = seg.x2 - seg.x1, dy = seg.y2 - seg.y1;
                 addHoverLine(linkOverview(seg,data), seg.dang);
                 shown++;
             }
             if(n > shown) appendToLastHoverLine(" · " + moreText(n - shown));
-        }else if(b.block != null && b.block.minfo.mod == null
+        }else if(b.block != null && (b.block.minfo.mod==null
+            ||b instanceof ControlledGenerator.ControlledGeneratorBuild
+            ||b instanceof ControlledStorage.ControlledStorageBuild
+            ||b instanceof TrainingLoad.TrainingLoadBuild)
             && VanillaPowerObservation.kind(b) != VanillaPowerObservation.Kind.NETWORK){
             calcHoverVanilla(b, title + " (" + tx + "," + ty + ")");
         }else{
@@ -4070,14 +4091,14 @@ public class BlackstartView {
             // s% / L 走 Comp 采样面(与 ①④ 同源;查不到 ⇒ `—`)
             String kStr = k > 0 ? ("#" + k) : "—";
             String sat = c == null ? "—" : (Math.round(c.sat * 100f) + "%");
-            String load = c == null ? "—" : fmt2(c.load);
             addHoverLine(bundle("blackstart.hover.comp", "Component") + " " + kStr + " · "
-                + bundle("blackstart.hover.sat", "Satisfaction") + " " + sat + " · "
-                + bundle("blackstart.hover.load", "Load") + " " + load, false);
+                + bundle("blackstart.hover.sat", "Satisfaction") + " " + sat, false);
             addHoverLine(bundle("blackstart.hover.battery", "Battery") + " " + batteryPct(b), false);
             if(b.block!=null && b.block.minfo.mod==null)
                 addHoverLine(nativeFrequencyText(BlackstartDynamics.snapshotAt(b.pos())),false);
         }
+        String diagnosis=LineReadout.summary(b);
+        if(!diagnosis.isEmpty()){if(hoverLineCount<HOVER_MAX_LINES)addHoverLine(diagnosis,false);else appendToLastHoverLine(" · "+diagnosis);}
         measureHoverLines();
     }
 
@@ -4103,7 +4124,9 @@ public class BlackstartView {
             }
             if(b.block.consumesPower && b.block.consPower != null){
                 addHoverLine(bundle("blackstart.hover.vanilla.demand", "Demand") + " " + observedPower(s.demand())
-                    + " · " + bundle("blackstart.hover.vanilla.delivered", "Delivered") + " " + observedPower(s.delivered()), false);
+                    + " · " + bundle("blackstart.hover.vanilla.delivered", "Delivered") + " " + observedPower(s.delivered())
+                    +(s.kind()==VanillaPowerObservation.Kind.LOAD?" · "+bundle("blackstart.hover.vanilla.shortfall","Shortfall")+" "+observedPower(Math.max(0,s.demand()-s.delivered())):"")
+                    + (NativeGeneratorRetrofit.adapted(b)?" · "+PowerReadoutSnapshot.netText(b):""), false);
             }
         }
         String frequency=nativeFrequencyText(BlackstartDynamics.snapshotAt(b.pos()));
@@ -4140,12 +4163,13 @@ public class BlackstartView {
         int x2 = Point2.x(s.peerPos), y2 = Point2.y(s.peerPos);
         BsVisualData data = linkData(s);
 
-        String line1 = bundle("blackstart.hover.links", "Links") + " (" + x1 + "," + y1 + ") " + BlackstartText.get("blackstart.text.flow", ">") + " (" + x2 + "," + y2 + ")";
+        String line1 = bundle("blackstart.hover.links", "Links") + " "+(s.target==null?"("+x1+","+y1+") > ("+x2+","+y2+")":LineReadout.route(s.source,s.target,data==null?Float.NaN:data.bsLinkFlow(s.linkIndex)));
         if(s.dang) line1 += " · " + bundle("blackstart.hover.dangling", "Dangling");
         addHoverLine(line1, s.dang);
 
         float dx = s.x2 - s.x1, dy = s.y2 - s.y1;
         addHoverLine(linkOverview(s,data),false);
+        if(s.target!=null){String diagnosis=LineReadout.summary(s.target);if(!diagnosis.isEmpty())addHoverLine(diagnosis,false);}
         measureHoverLines();
     }
 
@@ -4194,15 +4218,18 @@ public class BlackstartView {
 
     /** 悬浮格式化只走既有 5Hz 缓存重算链,稳定绘图帧不构造文本。 */
     private static String linkFlowText(BsVisualData data, int i){
-        return bundle("blackstart.hover.flow","Flow")+" "+observedPower(data == null ? Float.NaN : data.bsLinkFlow(i)*60f)
+        return bundle("blackstart.hover.flow","Flow")+" "+observedPower(data == null ? Float.NaN : Math.abs(data.bsLinkFlow(i))*60f)
             +" · "+bundle("blackstart.hover.rating","Rating")+" "+observedPower(data == null ? Float.NaN : data.bsLinkCapacity(i)*60f);
     }
 
     private static String linkOverview(Seg seg,BsVisualData data){
         float dx=seg.x2-seg.x1,dy=seg.y2-seg.y1;
-        return bundle("blackstart.hover.position","Position")+" ("+seg.source.tileX()+","+seg.source.tileY()+") > ("+Point2.x(seg.peerPos)+","+Point2.y(seg.peerPos)+") · "
+        String limits=EngineeringGrid.active()&&seg.target!=null?" · "+LineReadout.capacityText(seg.source,seg.target,true):"";
+        String route=seg.target==null?"("+seg.source.tileX()+","+seg.source.tileY()+") > ("+Point2.x(seg.peerPos)+","+Point2.y(seg.peerPos)+")":LineReadout.route(seg.source,seg.target,data==null?Float.NaN:data.bsLinkFlow(seg.linkIndex));
+        return bundle("blackstart.hover.position","Position")+" "+route+" · "
             +bundle("blackstart.hover.dist","Dist")+" "+fmt1(Mathf.sqrt(dx*dx+dy*dy)/Vars.tilesize)+" · "+linkFlowText(data,seg.linkIndex)
-            +" · "+bundle("blackstart.hover.loss","Loss")+" "+lossText(data,seg.linkIndex)+" · "+bundle("blackstart.hover.state","State")+" "+linkStateWord(data,seg.linkIndex);
+            +" · "+LineReadout.delivery(seg.source,data==null?Float.NaN:data.bsLinkFlow(seg.linkIndex))
+            +limits+" · "+bundle("blackstart.hover.loss","Loss")+" "+lossText(data,seg.linkIndex)+" · "+bundle("blackstart.hover.state","State")+" "+linkStateWord(data,seg.linkIndex);
     }
 
     private static String lossText(BsVisualData data, int i){
